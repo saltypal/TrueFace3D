@@ -22,18 +22,21 @@ NEEDS = {"vits": ("nvdiffrast.torch", "flame_solver"), "vitb": ("nvdiffrast.torc
 NAMES = {"vits": "RealDenseFace ViT-S", "vitb": "RealDenseFace ViT-B", "deca": "DECA", "emoca": "EMOCA v2", "mica": "MICA"}
 
 
-def cells(model: str, expressions=(1, 2, 3, 19), tag=""):
-    out = f"/kaggle/working/k10_{model}{tag}"
-    n = 3 * 3 * 43 * len(expressions)
+def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10"):
+    models = (models,) if isinstance(models, str) else tuple(models)
+    model = models[0]
+    out = f"/kaggle/working/{prefix}_{'_'.join(models)}{tag}"
+    n = 3 * 43 * len(expressions) * len(subjects)
+    names = " + ".join(NAMES[m] for m in models)
     return [
-        md(f"""# K10 - FaceScape-C mesh benchmark: {NAMES[model]}
+        md(f"""# {prefix.upper()} - FaceScape-C mesh benchmark: {names}
 
-Real FaceScape photos (no renders). Test subjects 344, 350, 352 x expressions {list(expressions)} x views front / left45 / right45
-x 43 conditions (clean + C01-C10 and R1-R4 at 3 severities) = **{n:,} images**.
+Real FaceScape photos (no renders). Test subjects {", ".join(map(str, subjects))} x expressions {list(expressions)} x views front / left45 / right45
+x 43 conditions (clean + C01-C10 and R1-R4 at 3 severities) = **{n:,} images** per model.
 
 Saved for every image: the full fit bundle (meshes, priors when the model has them, renders, logs),
 `record.json` (status, timing, GPU), and `quality.csv` (PSNR, SSIM, sharpness, noise, brightness of each input).
-Scoring against the TU scans runs afterwards on CPU (notebook 32). Progress prints every 2 minutes."""),
+Scoring against the TU scans runs locally afterwards (notebook 32); no GPU time is spent on it. Progress prints every 2 minutes."""),
         code(clone_cell()),
         code(run_info_cell(out)),
         md("## 1. GPUs and environment"),
@@ -42,7 +45,8 @@ ENV = readiness.environment()
 print(ENV["nvidia_smi"]); print(json.dumps(ENV["torch"], indent=1))
 (OUT / "environment.json").write_text(json.dumps(ENV, indent=1, default=str))
 assert ENV["torch"].get("available"), "no CUDA device"
-MODEL = "{model}"
+MODELS = {list(models)!r}
+SUBJECTS = {list(subjects)!r}
 EXPRESSIONS = {list(expressions)!r}'''),
         md("## 2. Upstream code, weights and CUDA extensions"),
         code(f'''from src.kaggle import setup
@@ -62,20 +66,20 @@ print("[import]", IMPORTS, flush=True)
 ck = sorted(Path("/kaggle/input").glob("**/EMOCA_v2_lr_mse_20.ckpt")) if Path("/kaggle/input").is_dir() else []
 if ck:
     os.environ["TRUEFACE3D_EMOCA_CKPT"] = str(ck[0]); print("[setup] EMOCA checkpoint", ck[0], flush=True)
-assert MODEL != "emoca" or ck, "attach the tf3d-emoca-v2 dataset"
-for m in {NEEDS[model]!r}:
-    assert IMPORTS[m] == "ok", f"{{MODEL}} needs {{m}}: {{IMPORTS[m]}}"'''),
+assert "emoca" not in MODELS or ck, "attach the tf3d-emoca-v2 dataset"
+for m in {sorted({x for mm in models for x in NEEDS[mm]})!r}:
+    assert IMPORTS[m] == "ok", f"{{MODELS}} need {{m}}: {{IMPORTS[m]}}"'''),
         md("## 3. Dataset and benchmark scope"),
         code('''import pandas as pd
 from src.facescape.dataset import FaceScapeC
 from src.kaggle import facescape_jobs as fj
 DS = FaceScapeC.find(); print("[data]", DS.root, flush=True)
-ROWS = fj.benchmark_cases(DS, expressions=EXPRESSIONS)
+ROWS = fj.benchmark_cases(DS, subjects=SUBJECTS, expressions=EXPRESSIONS)
 scope = pd.DataFrame(ROWS)
 print(f"[data] {len(ROWS)} images; subjects {sorted(scope.subject.unique())}; "
       f"expressions {sorted(scope.expression.unique())}; views {sorted(scope.view.unique())}; "
       f"conditions {scope.condition.nunique()}", flush=True)
-assert len(ROWS) > 0
+assert len(ROWS) == 3 * 43 * len(EXPRESSIONS) * len(SUBJECTS), len(ROWS)
 scope.to_csv(OUT / "scope.csv", index=False)
 scope.groupby(["subject", "view"]).size().unstack()'''),
         md("## 4. Input quality of every image (CPU)"),
@@ -89,20 +93,20 @@ for i, r in enumerate(ROWS, 1):
 Q = pd.DataFrame(Q); Q.to_csv(OUT / "quality.csv", index=False)
 Q["profile"] = Q.condition.str.split("_").str[0]
 Q.groupby("profile")[["psnr_db", "ssim", "sharpness_lapvar", "noise_sigma_mad", "brightness_mean", "width"]].mean().round(2)'''),
-        md("## 5. Gate: one clean image on GPU 0 must fit before the full run"),
+        md("## 5. Gate: one clean image per model on GPU 0 must fit before the full run"),
         code('''from src.kaggle import runner
 GATE_OUT = OUT   # same folder: the full run skips this finished fit
 first = next(r for r in ROWS if r["condition"] == "clean")
-gate_job = [{"kind": "facescape", "model": MODEL, "variant": "clean",
-             "items": [[first["image_id"], "clean", first["path"]]], "out": str(GATE_OUT)}]
+gate_job = [{"kind": "facescape", "model": m, "variant": "clean",
+             "items": [[first["image_id"], "clean", first["path"]]], "out": str(GATE_OUT)} for m in MODELS]
 runner.launch("src.kaggle.facescape_jobs:run_job", gate_job, OUT / "logs_gate", gpu_ids=[0], cwd=REPO, report_every=30)
 GATE = fj.read_records(GATE_OUT)
 print("[gate]", [(g["image_id"], g["fit_status"], g.get("wall_seconds"), g.get("message", "")[:300]) for g in GATE], flush=True)
 print((OUT / "logs_gate" / "worker_gpu0.log").read_text()[-3000:])
-assert GATE and GATE[0]["fit_status"] == "success", "gate fit failed; see the log above"'''),
-        md("## 6. Full run on both GPUs (stops starting new fits after 10.25 h so scoring and the zip finish inside 12 h)"),
+assert len(GATE) == len(MODELS) and all(g["fit_status"] == "success" for g in GATE), "gate fit failed; see the log above"'''),
+        md("## 6. Full run on both GPUs (stops starting new fits after 10.25 h so the zip finishes inside 12 h)"),
         code('''DEADLINE = T0 + 10.25 * 3600
-JOBS = fj.make_jobs(ROWS, [MODEL], OUT)
+JOBS = fj.make_jobs(ROWS, MODELS, OUT)
 print(f"[run] {len(JOBS)} jobs ({sum(len(j['items']) for j in JOBS)} fits) on 2 GPUs; "
       f"deadline {time.strftime('%H:%M', time.localtime(DEADLINE))}", flush=True)
 codes = runner.launch("src.kaggle.facescape_jobs:run_job", JOBS, OUT / "logs", gpu_ids=[0, 1], cwd=REPO,
@@ -113,42 +117,28 @@ print("[run] worker exit codes", codes, flush=True)'''),
 R.drop(columns=["files"], errors="ignore").to_csv(OUT / "fits.csv", index=False)
 print(f"[result] {len(R)} records; success {(R.fit_status == 'success').sum()}", flush=True)
 R["profile"] = R.condition.str.split("_").str[0]
-display(R.pivot_table(index="profile", columns="fit_status", values="image_id", aggfunc="count", fill_value=0))
-display(R.groupby("fit_status").wall_seconds.describe().round(1))
+display(R.pivot_table(index=["model", "profile"], columns="fit_status", values="image_id", aggfunc="count", fill_value=0))
+display(R.groupby(["model", "fit_status"]).wall_seconds.describe().round(1))
 if "error_stage" in R:
     display(R[R.fit_status != "success"].groupby(["error_stage"]).size().rename("failures"))
 print("[result] fits with priors.npz:", int(R.get("has_priors", pd.Series(dtype=bool)).fillna(False).sum()), flush=True)'''),
-        md("""## 8. Scan error against the TU ground truth (CPU, all cores)
-Face region of the TU mesh; 7-landmark similarity init + similarity ICP; error = TU vertex to predicted surface, mm.
-`posed` uses the expression mesh (MICA: neutral only); `neutral` scores the neutral mesh on expression-1 photos."""),
-        code('''try:
-    from src.facescape.score import score_folder
-    t = time.time()
-    S = score_folder(OUT / "fits", OUT / "scores.csv")
-    print(f"[score] {len(S)} rows in {(time.time() - t) / 60:.1f} min; status:", S.score_status.value_counts().to_dict(), flush=True)
-    ok = S[S.score_status == "success"].copy()
-    ok["profile"] = ok.condition.str.split("_").str[0]
-    ok["severity"] = ok.condition.str.extract(r"_s(\\d)").fillna(0).astype(int)
-    display(ok.pivot_table(index=["protocol", "profile"], columns="severity", values="mean_mm", aggfunc="mean").round(3))
-    display(ok.groupby("protocol")[["mean_mm", "median_mm", "p90_mm", "landmark7_mm"]].mean().round(3))
-except Exception as exc:  # scoring must never cost the fits: the zip cell still runs
-    import traceback; traceback.print_exc(); print("[score] FAILED, fits are kept; score locally", flush=True)'''),
-        md("## 9. Preview: subject 344 (publishable), front view, neutral"),
+        md("## 8. Preview: subject 344 (publishable), front view, neutral"),
         code('''import matplotlib.pyplot as plt, cv2
 pick = ["clean", "C01_s3", "C04_s3", "C07_s3", "R2_s3"]
 img_id = "344_01_front"
-fig, ax = plt.subplots(2, len(pick), figsize=(3.2 * len(pick), 6.6))
+fig, ax = plt.subplots(1 + len(MODELS), len(pick), figsize=(3.2 * len(pick), 3.3 * (1 + len(MODELS))))
 for j, cond in enumerate(pick):
     row = next((r for r in ROWS if r["image_id"] == img_id and r["condition"] == cond), None)
     if row is not None:
         ax[0, j].imshow(cv2.cvtColor(cv2.imread(str(DS.root / row["path"])), cv2.COLOR_BGR2RGB))
-    folder = OUT / "fits" / MODEL / cond / img_id
-    shots = sorted(folder.rglob("overlay.png")) or sorted(folder.rglob("render.png")) or sorted(folder.rglob("*.png"))
-    if shots:
-        ax[1, j].imshow(cv2.cvtColor(cv2.imread(str(shots[0])), cv2.COLOR_BGR2RGB))
+    for i, m in enumerate(MODELS, 1):
+        folder = OUT / "fits" / m / cond / img_id
+        shots = sorted(folder.rglob("overlay.png")) or sorted(folder.rglob("render.png")) or sorted(folder.rglob("*.png"))
+        if shots:
+            ax[i, j].imshow(cv2.cvtColor(cv2.imread(str(shots[0])), cv2.COLOR_BGR2RGB)); ax[i, j].set_title(m, fontsize=8)
     ax[0, j].set_title(cond); [a.axis("off") for a in ax[:, j]]
 plt.tight_layout(); plt.savefig(OUT / "preview_344.png", dpi=90); plt.show()'''),
-        md("## 10. Zip every output (fit bundles, records, quality, logs)"),
+        md("## 9. Zip every output (fit bundles, records, quality, logs)"),
         code(zip_cell(out, exclude=("*.whl", "__pycache__"), move=model.startswith("vit"))),
     ]
 
@@ -161,6 +151,9 @@ def main():
             written.append(save(REPO / "notebooks" / "kaggle" / f"K10_{model}{tag}.ipynb", cells(model, exprs, tag)))
     for model in ("deca", "emoca", "mica"):
         written.append(save(REPO / "notebooks" / "kaggle" / f"K10_{model}.ipynb", cells(model)))
+    # K11: DECA + EMOCA v2 + MICA on the full build (Face1 Full), all six test subjects, one notebook.
+    written.append(save(REPO / "notebooks" / "kaggle" / "K11_deca_emoca_mica.ipynb",
+                        cells(("deca", "emoca", "mica"), subjects=(325, 339, 340, 344, 350, 352), prefix="k11")))
     for p in written:
         print(p)
 

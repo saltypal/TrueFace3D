@@ -140,7 +140,7 @@ def _model_metadata(model_id):
         "device": requested_device(model_id), "precision": "float32",
         "python": wsl[1] if wsl else _runtime(model_id)[0],
         "runtime_id": f"wsl:{wsl[0]}" if wsl else f"native:{os.name}",
-        "assets": {str(path.relative_to(ROOT)): path.stat().st_size
+        "assets": {(str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)): path.stat().st_size
                    for path in assets if str(path) not in missing},
         "missing_assets": missing,
     }

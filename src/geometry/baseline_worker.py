@@ -506,6 +506,12 @@ def _hrn_reconstructor():
         from numpy.core.multiarray import scalar
     torch.serialization.add_safe_globals([(scalar, "numpy.core.multiarray.scalar"), np.dtype, codecs.encode,
                                           *(type(np.dtype(t)) for t in ("float64", "float32", "int64"))])
+    # HRN (written for NumPy 1.18) uses np.float / np.int at run time and np.VisibleDeprecationWarning at import.
+    # This worker process only runs HRN, so the NumPy 1 names are restored for its lifetime.
+    for name, value in (("float", float), ("int", int),
+                        ("VisibleDeprecationWarning", getattr(getattr(np, "exceptions", np), "VisibleDeprecationWarning", None))):
+        if name not in vars(np) and value is not None:
+            vars(np)[name] = value
     import face_alignment
     if not hasattr(face_alignment.LandmarksType, "_3D"):      # face_alignment >= 1.4 renamed _3D -> THREE_D
         type.__setattr__(face_alignment.LandmarksType, "_3D", face_alignment.LandmarksType.THREE_D)

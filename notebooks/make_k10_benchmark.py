@@ -23,7 +23,7 @@ NAMES = {"vits": "RealDenseFace ViT-S", "vitb": "RealDenseFace ViT-B", "deca": "
          "smirk": "SMIRK", "hrn": "HRN"}
 
 
-def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10"):
+def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10", quality=True):
     models = (models,) if isinstance(models, str) else tuple(models)
     model = models[0]
     out = f"/kaggle/working/{prefix}_{'_'.join(models)}{tag}"
@@ -91,17 +91,19 @@ print(f"[data] {len(ROWS)} images; subjects {sorted(scope.subject.unique())}; "
 assert len(ROWS) == 3 * 43 * len(EXPRESSIONS) * len(SUBJECTS), len(ROWS)
 scope.to_csv(OUT / "scope.csv", index=False)
 scope.groupby(["subject", "view"]).size().unstack()'''),
+        *([] if not quality else [
         md("## 4. Input quality of every image (CPU)"),
-        code('''from src.facescape import quality
+            code('''from src.facescape import quality
 clean_by = {r["image_id"]: r for r in DS.clean_rows}
 Q = []
 for i, r in enumerate(ROWS, 1):
     Q.append(quality.measure(DS.root, r, clean_by[r["image_id"]]))
     if i % 300 == 0 or i == len(ROWS):
-        print(f"[quality] {i}/{len(ROWS)}", flush=True)
+            print(f"[quality] {i}/{len(ROWS)}", flush=True)
 Q = pd.DataFrame(Q); Q.to_csv(OUT / "quality.csv", index=False)
 Q["profile"] = Q.condition.str.split("_").str[0]
 Q.groupby("profile")[["psnr_db", "ssim", "sharpness_lapvar", "noise_sigma_mad", "brightness_mean", "width"]].mean().round(2)'''),
+        ]),
         md("## 5. Gate: one clean image per model on GPU 0 must fit before the full run"),
         code('''from src.kaggle import runner
 GATE_OUT = OUT   # same folder: the full run skips this finished fit
@@ -169,7 +171,7 @@ def main():
                         cells(("deca", "emoca", "mica"), subjects=(325, 339, 340, 344, 350, 352), prefix="k11")))
     # K14: HRN (CUDA only; BFM topology) on all six test subjects. SMIRK runs locally on CPU.
     written.append(save(REPO / "notebooks" / "kaggle" / "K14_hrn.ipynb",
-                        cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k14")))
+                        cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k14", quality=False)))
     for p in written:
         print(p)
 

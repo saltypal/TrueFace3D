@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueFace3D mesh viewer</title>
+<style>
+  :root { --bg: #15171c; --panel: #1f2229; --text: #e8e8ea; --muted: #9aa0aa; --accent: #6aa9ff; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+               font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; padding: 8px 12px; background: var(--panel);
+         display: flex; gap: 14px; align-items: center; flex-wrap: wrap; z-index: 2; }
+  #bar h1 { font-size: 15px; margin: 0 8px 0 0; }
+  #bar label { color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  #bar button { background: #2c313b; color: var(--text); border: 1px solid #3a404c; border-radius: 6px;
+                padding: 4px 10px; cursor: pointer; }
+  #bar button:hover { border-color: var(--accent); }
+  #legend { position: fixed; bottom: 10px; left: 12px; color: var(--muted); font-size: 12px; z-index: 2; }
+  .label { position: absolute; transform: translate(-50%, 0); color: var(--text); background: rgba(31,34,41,.85);
+           padding: 3px 8px; border-radius: 6px; font-size: 13px; white-space: nowrap; pointer-events: none; }
+  .label small { color: var(--muted); display: block; font-size: 11px; }
+  #err { position: fixed; top: 60px; left: 12px; color: #ff8080; z-index: 2; white-space: pre; }
+  #ref { position: fixed; top: 48px; left: 0; bottom: 0; width: 230px; background: var(--panel); padding: 10px;
+         box-sizing: border-box; overflow-y: auto; z-index: 2; display: none; }
+  #ref h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+  #ref figure { margin: 0 0 12px; } #ref img { width: 100%; border-radius: 6px; display: block; }
+  #ref figcaption { font-size: 12px; color: var(--text); margin-top: 4px; }
+  .label img { display: block; width: 84px; margin: 4px auto 0; border-radius: 4px; image-rendering: auto; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <h1 id="title">TrueFace3D mesh viewer</h1>
+  <label><input type="checkbox" id="wire"> wireframe</label>
+  <label><input type="checkbox" id="flat"> flat shading</label>
+  <label><input type="checkbox" id="colors" checked> colours</label>
+  <button id="reset">reset view</button>
+  <span style="color:var(--muted)">drag: rotate · right-drag: pan · wheel: zoom</span>
+</div>
+<div id="ref"><h2>ORIGINAL (reference)</h2><div id="refimgs"></div></div>
+<div id="labels"></div>
+<div id="legend"></div>
+<div id="err"></div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
+
+const params = new URLSearchParams(location.search);
+const manifestUrl = params.get("m") || "data/manifest.json";
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x15171c);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 100000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(0.4, 0.6, 1); camera.add(key);
+scene.add(camera);
+
+const meshes = [], labels = [];
+let refWidth = 0;
+function resize() {
+  const w = innerWidth - refWidth;
+  camera.aspect = w / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(w, innerHeight); renderer.domElement.style.marginLeft = `${refWidth}px`;
+}
+let home = null;
+
+function material(hasColors) {
+  return new THREE.MeshStandardMaterial({
+    vertexColors: hasColors && document.getElementById("colors").checked,
+    color: hasColors && document.getElementById("colors").checked ? 0xffffff : 0xc9b8a8,
+    roughness: 0.75, metalness: 0.0, side: THREE.DoubleSide,
+    wireframe: document.getElementById("wire").checked,
+    flatShading: document.getElementById("flat").checked,
+  });
+}
+function refreshMaterials() { for (const m of meshes) { m.material.dispose(); m.material = material(m.userData.hasColors); } }
+for (const id of ["wire", "flat", "colors"]) document.getElementById(id).onchange = refreshMaterials;
+
+async function main() {
+  const res = await fetch(manifestUrl);
+  if (!res.ok) throw new Error(`cannot load ${manifestUrl}`);
+  const man = await res.json();
+  document.getElementById("title").textContent = man.title || "TrueFace3D mesh viewer";
+  document.title = man.title || document.title;
+  document.getElementById("legend").innerHTML = man.legend || "";
+  const base = new URL(manifestUrl, location.href);
+  if ((man.reference || []).length) {
+    const ref = document.getElementById("ref"); ref.style.display = "block"; refWidth = 230;
+    document.getElementById("legend").style.left = "242px";
+    for (const r of man.reference) {
+      const fig = document.createElement("figure");
+      fig.innerHTML = `<img src="${new URL(r.file, base).href}"><figcaption>${r.title || ""}</figcaption>`;
+      document.getElementById("refimgs").appendChild(fig);
+    }
+    resize();
+  }
+  const loader = new PLYLoader();
+  const items = man.items || [];
+  const cols = man.columns || Math.min(items.length, 4);
+  let spacing = 0;
+  const geos = [];
+  for (const it of items) {
+    const g = await loader.loadAsync(new URL(it.file, new URL(manifestUrl, location.href)).href);
+    g.computeVertexNormals(); g.computeBoundingBox();
+    const size = new THREE.Vector3(); g.boundingBox.getSize(size);
+    spacing = Math.max(spacing, size.x * 1.15, size.y * 0.9);
+    geos.push(g);
+  }
+  geos.forEach((g, i) => {
+    const center = new THREE.Vector3(); g.boundingBox.getCenter(center);
+    g.translate(-center.x, -center.y, -center.z);
+    const mesh = new THREE.Mesh(g, null);
+    mesh.userData.hasColors = !!g.getAttribute("color");
+    mesh.material = material(mesh.userData.hasColors);
+    const col = i % cols, row = Math.floor(i / cols);
+    mesh.position.set((col - (cols - 1) / 2) * spacing, -row * spacing * 1.25, 0);
+    scene.add(mesh); meshes.push(mesh);
+    const div = document.createElement("div"); div.className = "label";
+    div.innerHTML = `${items[i].title || items[i].file}${items[i].subtitle ? `<small>${items[i].subtitle}</small>` : ""}` +
+      (items[i].photo ? `<img src="${new URL(items[i].photo, base).href}" title="input photo">` : "");
+    document.getElementById("labels").appendChild(div);
+    labels.push({ div, mesh, h: g.boundingBox.max.y - g.boundingBox.min.y });
+  });
+  const box = new THREE.Box3(); meshes.forEach(m => box.expandByObject(m));
+  const c = new THREE.Vector3(); box.getCenter(c); const s = new THREE.Vector3(); box.getSize(s);
+  const dist = Math.max(s.x / camera.aspect, s.y) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.25;
+  home = { target: c.clone(), pos: new THREE.Vector3(c.x, c.y, c.z + dist + s.z) };
+  resetView();
+}
+function resetView() { if (!home) return; controls.target.copy(home.target); camera.position.copy(home.pos); controls.update(); }
+document.getElementById("reset").onclick = resetView;
+addEventListener("resize", resize);
+
+const tmp = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  for (const l of labels) {
+    tmp.set(l.mesh.position.x, l.mesh.position.y - l.h * 0.62, l.mesh.position.z).project(camera);
+    l.div.style.left = `${refWidth + (tmp.x * 0.5 + 0.5) * (innerWidth - refWidth)}px`;
+    l.div.style.top = `${(-tmp.y * 0.5 + 0.5) * innerHeight}px`;
+  }
+});
+main().catch(e => { document.getElementById("err").textContent = String(e); });
+</script>
+</body>
+</html>

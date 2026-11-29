@@ -52,3 +52,10 @@ experiments/**/*.log
 .venv-linux/
 notebooks/30_dataset_inspection.ipynb
 notebooks/*.executed.ipynb
+
+# Demo folder: generated meshes, executed notebooks and demo photos stay local (licensed data)
+prepared_for_demo/viewer/data/
+prepared_for_demo/demo_images/*
+!prepared_for_demo/demo_images/README.md
+prepared_for_demo/**/*.ipynb
+prepared_for_demo/renders/

@@ -156,7 +156,8 @@ def _asset_hashes(model_id):
     paths = {name: root / name for name in members}
     if model_id in {"deca", "emoca", "mica", "pixel3dmm"}:
         from .geometry.baselines import SPECS
-        paths.update({str(path.relative_to(PROJECT)): path for path in SPECS[model_id][2]})
+        paths.update({(str(path.relative_to(PROJECT)) if path.is_relative_to(PROJECT) else str(path)): path
+                      for path in SPECS[model_id][2]})
     return revision, _digest({name: file_digest(path) if path.is_file() else None for name, path in paths.items()})
 
 

@@ -129,7 +129,11 @@ def score_record(ds: FaceScapeC, fits_root: Path, rec: dict, which: str) -> dict
         # REALY-style regions (src/facescape/regions.py): g_<region> = error under the whole-face alignment,
         # r_<region> = error after re-aligning on that region alone
         from .regions import aligned_region_errors, region_masks
-        reg = aligned_region_errors(v, f, t, gt, region_masks())
+        try:
+            reg = aligned_region_errors(v, f, t, gt, region_masks())
+        except (ValueError, np.linalg.LinAlgError) as exc:   # degenerate mesh (e.g. near-flat ViT-S): keep the row
+            out["note"] = (out["note"] + f" regions failed: {exc}")[:200]
+            return out
         out.update({f"g_{k}": x for k, x in reg["global"].items()})
         out.update({f"r_{k}": x for k, x in reg["regional"].items()})
     return out

@@ -182,6 +182,8 @@ def main():
     # K14: HRN (CUDA only; BFM topology) on all six test subjects. SMIRK runs locally on CPU.
     written.append(save(REPO / "notebooks" / "kaggle" / "K14_hrn_smirk.ipynb",
                         cells(("hrn", "smirk"), subjects=(325, 339, 340, 344, 350, 352), prefix="k14", quality=False)))
+    written.append(save(REPO / "notebooks" / "kaggle" / "K15_hrn.ipynb",
+                        cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k15", quality=False)))
     for p in written:
         print(p)
 

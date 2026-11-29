@@ -260,8 +260,12 @@ def link_hrn_assets(project=paths.PROJECT):
     if not hits:
         return "tf3d-hrn-assets not attached"
     root = hits[0].parents[2]
+    # HRN writes test_opt.txt next to its checkpoints, and /kaggle/input is read-only: build writable folders
+    # whose files are links into the dataset.
     for name in ("pretrained_models", "3dmm_assets"):
-        link(root / name, project / "third_party/HRN/assets" / name)
+        for f in (root / name).rglob("*"):
+            if f.is_file():
+                link(f, project / "third_party/HRN/assets" / name / f.relative_to(root / name))
     return str(root)
 
 

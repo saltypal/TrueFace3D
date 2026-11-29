@@ -103,6 +103,33 @@ for run in runs:
 print("total %.0fs" % (time.time() - T0))
 '''
 
+CACHE_RUN = r'''
+import json as _json, zipfile as _zip
+from concurrent.futures import ProcessPoolExecutor
+from src.facescape.viewer_items import build_cache_item
+OUTC = Path("/kaggle/working/cache")
+jobs = []
+for run in runs:
+    for rec in Path("/tmp/fits", run, "fits").glob("*/*/*/record.json"):
+        model, cond, img = rec.parts[-4:-1]
+        r = json.loads(rec.read_text())
+        if r.get("fit_status") == "success":
+            jobs.append((model, str(rec.parent), img, cond, str(OUTC)))
+        else:
+            p = OUTC / model / img / f"{cond}.missing"; p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("no mesh: face not found")
+print(len(jobs), "meshes to build", flush=True)
+t = time.time(); done = {"ok": 0, "missing": 0}
+with ProcessPoolExecutor(os.cpu_count()) as pool:
+    for i, res in enumerate(pool.map(build_cache_item, jobs, chunksize=4), 1):
+        done[res] += 1
+        if i % 100 == 0 or i == len(jobs): print(f"[cache] {i}/{len(jobs)} {done} {time.time() - t:.0f}s", flush=True)
+with _zip.ZipFile(f"/kaggle/working/cache_{CFG['tag']}_s{CFG['shard']}.zip", "w", _zip.ZIP_DEFLATED) as z:
+    for f in OUTC.rglob("*"):
+        if f.is_file(): z.write(f, str(f.relative_to(OUTC)))
+print("zipped; total %.0fs" % (time.time() - T0))
+'''
+
 
 def notebook(cfg):
     import nbformat as nbf
@@ -111,7 +138,7 @@ def notebook(cfg):
                                  "(src/fast_closest.py) on Kaggle CPU; writes small CSVs."),
         nbf.v4.new_code_cell(TEMPLATE.strip().replace("__CFG__", json.dumps(cfg))),
         nbf.v4.new_code_cell(SMOKE.strip()),
-        nbf.v4.new_code_cell(RUN.strip()),
+        nbf.v4.new_code_cell((CACHE_RUN if cfg.get("cache") else RUN).strip()),
     ])
     nb.metadata["kernelspec"] = {"display_name": "Python 3", "language": "python", "name": "python3"}
     return nb
@@ -130,13 +157,14 @@ def main():
     ap.add_argument("--datasets", nargs="*", default=[])
     ap.add_argument("--runs", nargs="*", default=[], help="run folder names to accept when Kaggle unpacked a zip")
     ap.add_argument("--regions", action="store_true", help="also score REALY-style face regions")
+    ap.add_argument("--cache", action="store_true", help="build explorer meshes instead of scoring")
     ap.add_argument("--push", action="store_true")
     a = ap.parse_args()
     user = USERS[a.account]
     for i in range(a.shards):
         cfg = {"tag": a.tag, "shard": i, "shards": a.shards, "zips": a.zips, "models": a.models, "subjects": a.subjects,
-               "runs": a.runs, "regions": a.regions}
-        slug = f"tf3d-k16-score-{a.tag}-s{i}"
+               "runs": a.runs, "regions": a.regions, "cache": a.cache}
+        slug = f"tf3d-k18-cache-{a.tag}-s{i}" if a.cache else f"tf3d-k16-score-{a.tag}-s{i}"
         folder = STAGING / slug
         folder.mkdir(parents=True, exist_ok=True)
         nbf.write(notebook(cfg), folder / f"{slug}.ipynb")

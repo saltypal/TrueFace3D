@@ -26,7 +26,9 @@ NAMES = {"vits": "RealDenseFace ViT-S", "vitb": "RealDenseFace ViT-B", "deca": "
 def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10", quality=True, split="test"):
     models = (models,) if isinstance(models, str) else tuple(models)
     model = models[0]
-    out = f"/kaggle/working/{prefix}_{'_'.join(models)}{tag}"
+    # HRN writes ~7 MB per fit: fits go to /tmp and only the zip to /kaggle/working (20 GB output limit).
+    root = "/tmp" if "hrn" in models else "/kaggle/working"
+    out = f"{root}/{prefix}_{'_'.join(models)}{tag}"
     n = 3 * 43 * len(expressions) * len(subjects) if split == "test" else 7680
     names = " + ".join(NAMES[m] for m in models)
     return [
@@ -49,7 +51,10 @@ assert ENV["torch"].get("available"), "no CUDA device"
 MODELS = {list(models)!r}
 SPLIT = {split!r}
 SUBJECTS = {(list(subjects) if split == "test" else None)!r}
-EXPRESSIONS = {(list(expressions) if split == "test" else None)!r}'''),
+EXPRESSIONS = {(list(expressions) if split == "test" else None)!r}
+if "hrn" in MODELS and SPLIT == "train":
+    os.environ["TRUEFACE3D_HRN_LEAN"] = "1"   # training split: mesh only, no UV textures or deformation maps
+import shutil; print("[disk] /tmp free %.0f GB" % (shutil.disk_usage("/tmp").free / 1e9), flush=True)'''),
         md("## 2. Upstream code, weights and CUDA extensions"),
         code(f'''from src.kaggle import setup
 t = time.time(); REPORT = setup.main(["--skip-appearance"])
@@ -161,7 +166,8 @@ for j, cond in enumerate(pick):
     ax[0, j].set_title(cond); [a.axis("off") for a in ax[:, j]]
 plt.tight_layout(); plt.savefig(OUT / "preview_344.png", dpi=90); plt.show()'''),
         md("## 9. Zip every output (fit bundles, records, quality, logs)"),
-        code(zip_cell(out, exclude=("*.whl", "__pycache__"), move=model.startswith("vit") or "hrn" in models)),
+        code(zip_cell(out, exclude=("*.whl", "__pycache__"), move=model.startswith("vit") or "hrn" in models,
+                     zip_dir="/kaggle/working" if "hrn" in models else None)),
     ]
 
 
@@ -187,6 +193,9 @@ def main():
                         cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k15", quality=False)))
     # K17: SMIRK on the training split (32 subjects x 20 expressions x 3 views, clean + 3 sampled degradations each =
     # 7,680 images, the same photos as K12): training data for the FLAME-code prior corrector.
+    # K19: HRN on the training split (same 7,680 photos), lean outputs (mesh only).
+    written.append(save(REPO / "notebooks" / "kaggle" / "K19_hrn_train.ipynb",
+                        cells("hrn", prefix="k19", quality=False, split="train")))
     written.append(save(REPO / "notebooks" / "kaggle" / "K17_smirk_train.ipynb",
                         cells("smirk", prefix="k17", quality=False, split="train")))
     for p in written:

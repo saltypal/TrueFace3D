@@ -573,10 +573,15 @@ def fit_hrn(image_path, run_dir, metadata):
         write_obj(native / "posed.obj", posed, faces)
         np.save(native / "posed_landmarks7.npy", posed[keypoints[list(NOW_INDICES)]], allow_pickle=False)
         np.save(native / "landmarks68.npy", neutral[keypoints], allow_pickle=False)
-        np.savez_compressed(native / "native_fit.npz", coeffs=output["coeffs"][0].detach().cpu().numpy(),
-                            gt_lm=output["gt_lm"][0].detach().cpu().numpy(),
-                            deformation_map=rec.model.deformation_map[0].detach().cpu().numpy().astype(np.float16),
-                            displacement_map=rec.model.displacement_map[0].detach().cpu().numpy().astype(np.float16))
+        lean = os.environ.get("TRUEFACE3D_HRN_LEAN") == "1"   # training split: mesh only
+        if lean:
+            np.savez_compressed(native / "native_fit.npz", coeffs=output["coeffs"][0].detach().cpu().numpy(),
+                                gt_lm=output["gt_lm"][0].detach().cpu().numpy())
+        else:
+            np.savez_compressed(native / "native_fit.npz", coeffs=output["coeffs"][0].detach().cpu().numpy(),
+                              gt_lm=output["gt_lm"][0].detach().cpu().numpy(),
+                              deformation_map=rec.model.deformation_map[0].detach().cpu().numpy().astype(np.float16),
+                              displacement_map=rec.model.displacement_map[0].detach().cpu().numpy().astype(np.float16))
         export_neutral(run_dir, neutral, faces, neutral[keypoints[list(NOW_INDICES)]])
         # Appearance (Stage 2): HRN's photo-projected UV texture and its de-retouched albedo, BFM UV layout
         # (assets/3dmm_assets/template_mesh/bfm_uvs2.npy). Saved as 8-bit RGB PNGs.
@@ -584,7 +589,7 @@ def fit_hrn(image_path, run_dir, metadata):
         texture = output["texture_map"][0].detach().float().cpu().numpy()                     # (H, W, 3) RGB 0..1
         albedo = output["de_retouched_albedo_map"][0].detach().float().permute(1, 2, 0).cpu().numpy()
         valid = output["tex_valid_mask"][0].detach().float().cpu().numpy().reshape(texture.shape[:2])
-        for name, image in (("hrn_texture_uv.png", texture), ("hrn_albedo_uv.png", albedo), ("hrn_texture_valid.png", valid)):
+        for name, image in () if lean else (("hrn_texture_uv.png", texture), ("hrn_albedo_uv.png", albedo), ("hrn_texture_valid.png", valid)):
             Image.fromarray((np.clip(image, 0, 1) * 255).round().astype(np.uint8)).save(native / name)
         bfm = HRN / "assets/3dmm_assets/BFM/BFM_model_front.mat"
         metadata.update(landmark_indices_ibug68=list(NOW_INDICES), topology="BFM front (HRN facemodel_front)",

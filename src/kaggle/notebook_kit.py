@@ -50,11 +50,13 @@ OUT = Path("{out}"); OUT.mkdir(parents=True, exist_ok=True)
 print("[setup] outputs ->", OUT, flush=True)'''
 
 
-def zip_cell(out: str, exclude: tuple[str, ...] = ("*.pth", "*.ckpt", "*.whl", "__pycache__"), move: bool = False) -> str:
-    """move=True deletes each file once it is in the zip (keeps big runs under the 20 GB output limit)."""
+def zip_cell(out: str, exclude: tuple[str, ...] = ("*.pth", "*.ckpt", "*.whl", "__pycache__"), move: bool = False,
+             zip_dir: str | None = None) -> str:
+    """move=True deletes each file once it is in the zip (keeps big runs under the 20 GB output limit).
+    zip_dir: write the zip there instead of next to OUT (fits in /tmp, only the zip in /kaggle/working)."""
     return f'''# Last cell: one zip of the results only (lessons 18-20).{" Files are moved into the zip to stay under 20 GB." if move else ""}
 import fnmatch, zipfile
-OUT = Path("{out}"); ZIP = OUT.with_suffix(".zip")
+OUT = Path("{out}"); ZIP = {(f"Path({zip_dir!r}) / (OUT.name + \".zip\")" if zip_dir else "OUT.with_suffix(\".zip\")")}
 EXCLUDE = {list(exclude)!r}
 n = 0
 with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as zf:

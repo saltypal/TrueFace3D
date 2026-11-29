@@ -516,6 +516,17 @@ def _hrn_reconstructor():
     if not hasattr(face_alignment.LandmarksType, "_3D"):      # face_alignment >= 1.4 renamed _3D -> THREE_D
         type.__setattr__(face_alignment.LandmarksType, "_3D", face_alignment.LandmarksType.THREE_D)
     with _cwd(HRN):
+        # util/preprocess.POS returns t as (2, 1) and s as a 0-d array; NumPy 2 rejects float() on a (1,) array
+        # and np.array([w0, h0, s, t[0], t[1]]) with mixed shapes. Return a flat t and a NumPy scalar s.
+        import util.preprocess as hrn_pre
+        if not getattr(hrn_pre.POS, "numpy2_safe", False):
+            pos = hrn_pre.POS
+
+            def pos_numpy2(xp, x):
+                t, s = pos(xp, x)
+                return np.asarray(t, np.float64).reshape(2), np.float64(np.asarray(s).reshape(-1)[0])
+            pos_numpy2.numpy2_safe = True
+            hrn_pre.POS = pos_numpy2
         from models.hrn import Reconstructor
         return Reconstructor(["--checkpoints_dir", "assets/pretrained_models", "--name", "hrn_v1.1", "--epoch", "10"])
 

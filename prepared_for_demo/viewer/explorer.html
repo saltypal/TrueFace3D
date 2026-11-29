@@ -5,77 +5,122 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TrueFace3D explorer</title>
 <style>
-  :root { --bg:#15171c; --panel:#1f2229; --panel2:#262a33; --text:#e8e8ea; --muted:#9aa0aa; --accent:#6aa9ff;
-          --line:#343a46; --bad:#ff7a6b; --good:#6fd39a; }
+  :root { --bg:#14161b; --panel:#1c1f26; --panel2:#242832; --text:#e6e7ea; --muted:#8f96a3; --accent:#7aa7ff;
+          --line:#2f3541; --worse:255,105,90; --better:90,200,150; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
-               font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+               font:13px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
   body { display:grid; grid-template-rows:auto 1fr; height:100vh; overflow:hidden; }
-  header { background:var(--panel); padding:8px 12px; display:flex; gap:16px; align-items:center; flex-wrap:wrap;
+  header { background:var(--panel); padding:8px 14px; display:flex; gap:18px; align-items:center; flex-wrap:wrap;
            border-bottom:1px solid var(--line); }
-  header h1 { font-size:15px; margin:0; }
-  .tabs { display:flex; gap:2px; background:var(--panel2); border-radius:8px; padding:2px; }
-  .tabs button { background:none; color:var(--muted); border:0; padding:5px 12px; border-radius:6px; cursor:pointer; font:inherit; }
-  .tabs button.on { background:var(--accent); color:#0b1020; font-weight:600; }
-  header label { color:var(--muted); display:flex; gap:6px; align-items:center; }
+  header h1 { font-size:14px; margin:0; font-weight:600; letter-spacing:.2px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+  .seg button { background:none; color:var(--muted); border:0; padding:5px 11px; cursor:pointer; font:inherit; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--panel2); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  header label { color:var(--muted); display:flex; gap:5px; align-items:center; }
   select { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
-  main { display:grid; grid-template-columns:300px 1fr; min-height:0; }
+  main { display:grid; grid-template-columns:290px 1fr; min-height:0; }
   #left { background:var(--panel); border-right:1px solid var(--line); padding:12px; overflow-y:auto; }
-  #main-photo { width:100%; border-radius:8px; display:block; background:#000; aspect-ratio:1; object-fit:contain; }
-  #main-cap { color:var(--muted); margin:6px 0 10px; }
+  #main-photo { width:100%; border-radius:6px; display:block; background:#000; aspect-ratio:1; object-fit:contain; }
+  #main-cap { color:var(--muted); margin:6px 0 10px; font-size:12px; }
   #thumbs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-  #thumbs figure { margin:0; cursor:pointer; border:2px solid transparent; border-radius:8px; overflow:hidden; }
-  #thumbs figure.on { border-color:var(--accent); }
+  #thumbs figure { margin:0; cursor:pointer; border:1px solid var(--line); border-radius:6px; overflow:hidden; opacity:.75; }
+  #thumbs figure.on { border-color:var(--accent); opacity:1; }
   #thumbs img { width:100%; display:block; aspect-ratio:1; object-fit:cover; }
   #thumbs figcaption { font-size:11px; text-align:center; color:var(--muted); padding:2px 0; }
-  #cond-grid { display:grid; grid-template-columns:auto repeat(3,1fr); gap:3px; margin-top:12px; font-size:11px; }
-  #cond-grid button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:5px;
-                      padding:3px 0; cursor:pointer; font:inherit; }
-  #cond-grid button.on { background:var(--accent); color:#0b1020; border-color:var(--accent); }
-  #cond-grid .pn { color:var(--muted); align-self:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; }
-  #right { display:grid; grid-template-rows:58% 42%; min-height:0; }
-  #view3d { position:relative; min-height:0; overflow:hidden; }
-  #view3d canvas { display:block; }
-  .label { position:absolute; transform:translate(-50%,0); background:rgba(31,34,41,.88); padding:3px 8px;
-           border-radius:6px; font-size:12px; white-space:nowrap; pointer-events:none; text-align:center; }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:16px 0 6px; font-weight:600; }
+  #cond-grid { display:grid; grid-template-columns:1fr repeat(3,34px); gap:3px; font-size:11.5px; }
+  #cond-grid button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:4px;
+                      padding:2px 0; cursor:pointer; font:inherit; }
+  #cond-grid button.on { border-color:var(--accent); color:var(--accent); }
+  #cond-grid .pn { color:var(--muted); align-self:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #right { display:grid; grid-template-rows:56% 44%; min-height:0; }
+  #stage { position:relative; min-height:0; overflow:hidden; display:grid; grid-template-columns:1fr; }
+  #stage.split { grid-template-columns:1fr 1fr; }
+  .pane { position:relative; min-width:0; min-height:0; overflow:hidden; }
+  .pane canvas { display:block; }
+  #side { display:none; border-left:1px solid var(--line); background:#171a20; }
+  #stage.split #side { display:block; }
+  #side-head { position:absolute; top:0; left:0; right:0; padding:8px 12px; display:flex; justify-content:space-between;
+               align-items:baseline; background:linear-gradient(#171a20,rgba(23,26,32,0)); z-index:2; }
+  #side-head b { font-size:13px; } #side-stats { color:var(--muted); font-size:12px; }
+  #side-close { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; cursor:pointer; padding:2px 9px; font:inherit; }
+  .label { position:absolute; transform:translate(-50%,0); background:rgba(28,31,38,.9); padding:2px 7px;
+           border-radius:5px; font-size:11.5px; white-space:nowrap; pointer-events:none; text-align:center; }
   .label small { display:block; color:var(--muted); font-size:11px; }
-  #status { position:absolute; top:8px; left:10px; color:var(--muted); font-size:12px; }
-  #cbar { position:absolute; right:12px; top:12px; background:rgba(31,34,41,.9); padding:6px 8px; border-radius:6px; font-size:11px; }
-  #cbar .g { width:140px; height:10px; border-radius:3px; margin:3px 0;
+  #progress { position:absolute; left:12px; top:10px; width:230px; font-size:11.5px; color:var(--muted); z-index:2; }
+  #progress .bar { height:4px; background:var(--panel2); border-radius:2px; margin-top:4px; overflow:hidden; }
+  #progress .fill { height:100%; width:0; background:var(--accent); transition:width .2s; }
+  #hint { position:absolute; left:12px; bottom:8px; color:var(--muted); font-size:11.5px; z-index:2; }
+  #cbar { position:absolute; right:12px; top:10px; font-size:11px; color:var(--muted); z-index:2; }
+  #cbar .g { width:150px; height:8px; border-radius:2px; margin:3px 0;
              background:linear-gradient(to right,#30123b,#4686fb,#1be5b5,#a4fc3c,#fbb938,#e4460a,#7a0403); }
-  #cbar .t { display:flex; justify-content:space-between; color:var(--muted); }
-  #tablewrap { overflow:auto; border-top:1px solid var(--line); background:var(--panel); }
-  #tablehead { padding:6px 12px; display:flex; gap:12px; align-items:baseline; position:sticky; top:0; left:0;
-               background:var(--panel); z-index:2; border-bottom:1px solid var(--line); }
-  #tablehead b { font-size:13px; } #tablehead span { color:var(--muted); }
-  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
-  th, td { padding:3px 8px; text-align:right; border-bottom:1px solid #2a2f39; white-space:nowrap; }
-  th { position:sticky; top:33px; background:var(--panel2); color:var(--muted); font-weight:600; z-index:1; }
-  td:first-child, th:first-child, td:nth-child(2), th:nth-child(2) { text-align:left; }
-  tr { cursor:pointer; } tr:hover td { background:#2a303b; } tr.on td { background:#23324d; }
+  #cbar .t { display:flex; justify-content:space-between; }
+  #bottom { overflow:auto; border-top:1px solid var(--line); background:var(--panel); }
+  #tbar { padding:7px 12px; display:flex; gap:14px; align-items:center; position:sticky; top:0; left:0;
+          background:var(--panel); z-index:3; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #tbar b { font-size:13px; font-weight:600; } #tnote { color:var(--muted); font-size:12px; }
+  table { border-collapse:collapse; font-variant-numeric:tabular-nums; margin:0 6px 10px; }
+  th, td { padding:3px 6px; text-align:center; white-space:nowrap; }
+  thead th { position:sticky; top:41px; background:var(--panel); color:var(--muted); font-weight:500; z-index:2; font-size:11.5px; }
+  thead tr:first-child th { color:var(--text); font-weight:600; border-bottom:1px solid var(--line); }
+  td.name { text-align:left; color:var(--muted); padding-right:14px; }
+  td.name b { color:var(--text); font-weight:500; }
+  td.cell { cursor:pointer; min-width:46px; border-radius:3px; }
+  td.cell:hover { outline:1px solid var(--accent); }
+  td.cell.on { outline:2px solid var(--accent); }
+  th.gap, td.gap { width:10px; padding:0; }
   .muted { color:var(--muted); }
+  #appearance { display:none; padding:24px 28px; color:var(--muted); max-width:760px; }
+  #appearance h2 { color:var(--text); font-size:15px; margin:0 0 8px; }
+  body.app #appearance { display:block; } body.app #right > * { display:none; } body.app #right { display:block; }
 </style>
 </head>
 <body>
 <header>
   <h1>TrueFace3D explorer</h1>
-  <div class="tabs" id="env"><button data-v="1" class="on">1 · Benchmark</button><button data-v="2">2 · Damage + correction</button></div>
-  <div class="tabs" id="subj"></div>
-  <label>expression <select id="expr"></select></label>
-  <label id="modelboxes"></label>
-  <label><input type="checkbox" id="withclean" checked> show clean row</label>
+  <div class="seg" id="env"><button data-v="1" class="on">Benchmark</button><button data-v="2">Correction</button><button data-v="3">Appearance</button></div>
+  <div class="seg" id="subj"></div>
+  <label>Expression <select id="expr"></select></label>
+  <span id="modelboxes" style="display:flex;gap:10px"></span>
+  <label><input type="checkbox" id="withclean" checked> Clean row</label>
 </header>
 <main>
   <section id="left">
     <img id="main-photo" alt="input photo">
     <div id="main-cap"></div>
     <div id="thumbs"></div>
+    <h3>Damage</h3>
     <div id="cond-grid"></div>
   </section>
   <section id="right">
-    <div id="view3d"><div id="status"></div>
-      <div id="cbar">scan error<div class="g"></div><div class="t"><span>0</span><span>2.5</span><span>≥5 mm</span></div></div>
-      <div id="labels"></div></div>
-    <div id="tablewrap"><div id="tablehead"><b id="ttitle"></b><span id="tnote"></span></div><table id="table"></table></div>
+    <div id="stage">
+      <div class="pane" id="view3d">
+        <div id="progress"><span id="ptext"></span><div class="bar"><div class="fill" id="pfill"></div></div></div>
+        <div id="cbar">Distance to scan (mm)<div class="g"></div><div class="t"><span>0</span><span>2.5</span><span>5+</span></div></div>
+        <div id="hint">Drag to rotate, right-drag to pan, scroll to zoom. Click a mesh to open it on its own.</div>
+        <div id="labels"></div>
+      </div>
+      <div class="pane" id="side">
+        <div id="side-head"><div><b id="side-title"></b><div id="side-stats"></div></div><button id="side-close">Close</button></div>
+      </div>
+    </div>
+    <div id="bottom">
+      <div id="tbar">
+        <b id="ttitle"></b>
+        <div class="seg" id="tscope"><button data-v="photo" class="on">This photo</button><button data-v="bench">All test photos</button></div>
+        <div class="seg" id="tval"><button data-v="delta" class="on">Change vs clean</button><button data-v="error">Error</button></div>
+        <span id="tnote"></span>
+      </div>
+      <table id="table"></table>
+    </div>
+    <div id="appearance">
+      <h2>Appearance</h2>
+      <p>Planned. This tab will compare each method's skin colour and texture with the FaceScape ground-truth texture of
+      the same scan, for the clean photo and every damage: colour difference (CIEDE2000, raw and after a per-photo gain),
+      skin-tone angle (ITA), and the change from clean. Methods: DECA and EMOCA albedo, TRUST, HRN texture and albedo,
+      and the photo projected onto the scan as an upper bound.</p>
+    </div>
   </section>
 </main>
 <script type="importmap">
@@ -88,154 +133,196 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
 
 const $ = id => document.getElementById(id);
-const st = { env: "1", s: 344, e: 3, v: "front", c: "C07_s3", models: [], opts: null, results: null };
+const st = { env: "1", s: 344, e: 3, v: "front", c: "C07_s3", models: [], opts: null, results: null,
+             scope: "photo", val: "delta", focus: null };
 const q = o => new URLSearchParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]))).toString();
-
-// ---------------------------------------------------------------- 3D
-const box = $("view3d");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(devicePixelRatio); box.prepend(renderer.domElement);
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x15171c);
-const camera = new THREE.PerspectiveCamera(30, 1, 1, 100000);
-const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.1));
-const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(0.4, 0.6, 1); camera.add(key); scene.add(camera);
 const loader = new PLYLoader();
-let meshes = [], labels = [], loadId = 0;
-function resize() { const r = box.getBoundingClientRect(); renderer.setSize(r.width, r.height);
-  camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
-new ResizeObserver(resize).observe(box);
+const geoCache = new Map();
 
-function clear3d() {
-  for (const m of meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
-  meshes = []; labels = []; $("labels").innerHTML = "";
-}
-async function loadMesh(model, cond) {
-  const url = "/api/mesh?" + q({ m: model, s: st.s, e: st.e, v: st.v, c: cond });
-  try { const g = await loader.loadAsync(url); g.computeVertexNormals(); g.computeBoundingBox(); return g; }
-  catch { return null; }
-}
-function row(cond) { return (st.results?.rows || []).find(r => r.condition === cond) || {}; }
-async function show3d() {
-  const id = ++loadId; clear3d();
-  const cols = [["gt", null], ...st.models.map(m => [m, m])];
-  const conds = $("withclean").checked && st.c !== "clean" ? [st.c, "clean"] : [st.c];
-  $("status").textContent = "aligning meshes to the scan (about 6 s per new mesh, then cached)…";
-  const jobs = [];
-  conds.forEach((c, r) => cols.forEach(([m], k) => { if (m !== "gt" || r === 0) jobs.push({ m, c, r, k }); }));
-  const geos = await Promise.all(jobs.map(j => loadMesh(j.m, j.c)));
-  if (id !== loadId) return;
-  let spacing = 1;
-  geos.forEach(g => { if (g) { const s = new THREE.Vector3(); g.boundingBox.getSize(s); spacing = Math.max(spacing, s.x * 1.15, s.y * 0.95); } });
-  const ncol = cols.length;
-  jobs.forEach((j, i) => {
-    const g = geos[i]; const x = (j.k - (ncol - 1) / 2) * spacing, y = -j.r * spacing * 1.3;
-    const r = row(j.c); const name = j.m === "gt" ? "Real scan" : st.opts.names[j.m];
-    let sub = j.m === "gt" ? "ground truth" : (r[j.m] != null ? `${r[j.m].toFixed(2)} mm` : "");
-    if (j.m !== "gt" && j.c !== "clean" && r[j.m + "_delta"] != null) sub += ` (${r[j.m + "_delta"] >= 0 ? "+" : ""}${r[j.m + "_delta"].toFixed(2)})`;
-    if (!g) sub = "no mesh: face not found";
-    if (g) {
-      const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z);
-      const hasC = !!g.getAttribute("color");
-      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: hasC, color: hasC ? 0xffffff : 0xc9b8a8,
-        roughness: 0.75, side: THREE.DoubleSide }));
-      mesh.position.set(x, y, 0); scene.add(mesh); meshes.push(mesh);
-    }
-    const div = document.createElement("div"); div.className = "label";
-    div.innerHTML = `${name} · ${j.c}<small>${sub}</small>`; $("labels").appendChild(div);
-    labels.push({ div, pos: new THREE.Vector3(x, y - spacing * 0.55, 0) });
-  });
-  const b = new THREE.Box3(); meshes.forEach(m => b.expandByObject(m));
-  if (!b.isEmpty()) {
+// ---------------------------------------------------------------- a small 3D viewport (main grid and side panel)
+function viewport(el) {
+  const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(devicePixelRatio); el.prepend(r.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(el.id === "side" ? 0x171a20 : 0x14161b);
+  const cam = new THREE.PerspectiveCamera(30, 1, 1, 100000);
+  const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.1));
+  const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(0.4, 0.6, 1); cam.add(key); scene.add(cam);
+  const vp = { el, r, scene, cam, ctl, meshes: [], labels: [] };
+  vp.resize = () => { const b = el.getBoundingClientRect(); if (!b.width) return; r.setSize(b.width, b.height);
+                      cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
+  new ResizeObserver(vp.resize).observe(el);
+  vp.clear = () => { for (const m of vp.meshes) { vp.scene.remove(m); m.material.dispose(); }
+                     vp.meshes = []; for (const l of vp.labels) l.div.remove(); vp.labels = []; };
+  vp.frame = (pad = 1.1) => { const b = new THREE.Box3(); vp.meshes.forEach(m => b.expandByObject(m)); if (b.isEmpty()) return;
     const c = new THREE.Vector3(); b.getCenter(c); const s = new THREE.Vector3(); b.getSize(s);
-    const dist = Math.max(s.x / camera.aspect, s.y * 1.2) / (2 * Math.tan(THREE.MathUtils.degToRad(15))) * 1.1;
-    controls.target.copy(c); camera.position.set(c.x, c.y, c.z + dist + s.z); controls.update();
-  }
-  $("status").textContent = "drag: rotate · right-drag: pan · wheel: zoom";
+    const d = Math.max(s.x / cam.aspect, s.y * 1.25) / (2 * Math.tan(THREE.MathUtils.degToRad(15))) * pad;
+    ctl.target.copy(c); cam.position.set(c.x, c.y, c.z + d + s.z); ctl.update(); };
+  return vp;
 }
+const main = viewport($("view3d")), side = viewport($("side"));
 const tmp = new THREE.Vector3();
-renderer.setAnimationLoop(() => {
-  controls.update(); renderer.render(scene, camera);
-  const r = box.getBoundingClientRect();
-  for (const l of labels) { tmp.copy(l.pos).project(camera);
-    l.div.style.left = `${(tmp.x * 0.5 + 0.5) * r.width}px`; l.div.style.top = `${(-tmp.y * 0.5 + 0.5) * r.height}px`; }
-});
+function tick(vp) { if (!vp.el.offsetWidth) return; vp.ctl.update(); vp.r.render(vp.scene, vp.cam);
+  const b = vp.el.getBoundingClientRect();
+  for (const l of vp.labels) { tmp.copy(l.pos).project(vp.cam);
+    l.div.style.left = `${(tmp.x * .5 + .5) * b.width}px`; l.div.style.top = `${(-tmp.y * .5 + .5) * b.height}px`; } }
+main.r.setAnimationLoop(() => { tick(main); tick(side); });
 
-// ---------------------------------------------------------------- photos, picker, table
+async function getMesh(model, cond) {
+  const key = [model, st.s, st.e, st.v, model === "gt" ? "" : cond].join("|");
+  if (geoCache.has(key)) return geoCache.get(key);
+  const res = await fetch("/api/mesh?" + q({ m: model, s: st.s, e: st.e, v: st.v, c: cond }));
+  let out;
+  if (!res.ok) { const j = await res.json().catch(() => ({})); out = { error: j.error || "no mesh" }; }
+  else { const g = loader.parse(await res.arrayBuffer()); g.computeVertexNormals(); g.computeBoundingBox();
+         const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z); g.computeBoundingBox(); out = { g }; }
+  geoCache.set(key, out); return out;
+}
+function material(g) { const hasC = !!g.getAttribute("color");
+  return new THREE.MeshStandardMaterial({ vertexColors: hasC, color: hasC ? 0xffffff : 0xc9b8a8, roughness: .75, side: THREE.DoubleSide }); }
+function reason(err) { return /flat|wrong face box/i.test(err) ? "no valid mesh (flat fit)" : "no mesh: face not found"; }
+function row(cond) { return (st.results?.rows || []).find(r => r.condition === cond) || {}; }
+function caption(m, c) {
+  if (m === "gt") return "Ground-truth scan";
+  const r = row(c); let s = r[m] != null ? `${r[m].toFixed(2)} mm` : "";
+  if (c !== "clean" && r[m + "_delta"] != null) s += ` (${r[m + "_delta"] >= 0 ? "+" : ""}${r[m + "_delta"].toFixed(2)})`;
+  return s;
+}
+function addLabel(vp, title, sub, pos) { const div = document.createElement("div"); div.className = "label";
+  div.innerHTML = `${title}<small>${sub}</small>`; vp.el.querySelector("#labels, #side-labels")?.appendChild(div) || vp.el.appendChild(div);
+  vp.labels.push({ div, pos }); }
+
+let loadId = 0;
+async function show3d() {
+  const id = ++loadId; main.clear();
+  const cols = ["gt", ...st.models];
+  const conds = $("withclean").checked && st.c !== "clean" ? [st.c, "clean"] : [st.c];
+  const jobs = []; conds.forEach((c, r) => cols.forEach((m, k) => { if (m !== "gt" || r === 0) jobs.push({ m, c, r, k }); }));
+  let done = 0; const prog = () => { $("ptext").textContent = done < jobs.length ? `Loading meshes ${done} of ${jobs.length} (new ones take about 10 s)` : "";
+    $("pfill").style.width = `${100 * done / jobs.length}%`; $("progress").style.visibility = done < jobs.length ? "visible" : "hidden"; };
+  prog();
+  const res = await Promise.all(jobs.map(j => getMesh(j.m, j.c).then(x => { done++; if (id === loadId) prog(); return x; })));
+  if (id !== loadId) return;
+  let sp = 1; res.forEach(x => { if (x.g) { const s = new THREE.Vector3(); x.g.boundingBox.getSize(s); sp = Math.max(sp, s.x * 1.15, s.y * .95); } });
+  jobs.forEach((j, i) => {
+    const x = (j.k - (cols.length - 1) / 2) * sp, y = -j.r * sp * 1.32;
+    const name = j.m === "gt" ? "Scan" : st.opts.names[j.m];
+    if (res[i].g) { const mesh = new THREE.Mesh(res[i].g, material(res[i].g)); mesh.position.set(x, y, 0);
+                    mesh.userData = { m: j.m, c: j.c }; main.scene.add(mesh); main.meshes.push(mesh); }
+    addLabel(main, `${name}${j.m === "gt" ? "" : ", " + j.c}`, res[i].g ? caption(j.m, j.c) : reason(res[i].error),
+             new THREE.Vector3(x, y - sp * .56, 0));
+  });
+  main.frame();
+  if (st.focus) openSide(st.focus);
+}
+
+// click a mesh: open it alone on the right half, damaged and clean side by side
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let downAt = null;
+main.r.domElement.addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY]);
+main.r.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+  const b = main.r.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
+  ray.setFromCamera(ndc, main.cam); const hit = ray.intersectObjects(main.meshes)[0];
+  if (hit) { st.focus = hit.object.userData.m; openSide(st.focus); }
+});
+async function openSide(m) {
+  $("stage").classList.add("split"); side.clear();
+  const conds = m === "gt" || st.c === "clean" ? [st.c] : [st.c, "clean"];
+  const got = await Promise.all(conds.map(c => getMesh(m, c)));
+  let sp = 1; got.forEach(x => { if (x.g) { const s = new THREE.Vector3(); x.g.boundingBox.getSize(s); sp = Math.max(sp, s.x * 1.2); } });
+  got.forEach((x, i) => { const px = (i - (conds.length - 1) / 2) * sp;
+    if (x.g) { const mesh = new THREE.Mesh(x.g, material(x.g)); mesh.position.set(px, 0, 0); side.scene.add(mesh); side.meshes.push(mesh); }
+    addLabel(side, conds[i], x.g ? caption(m, conds[i]) : reason(x.error), new THREE.Vector3(px, -sp * .62, 0)); });
+  const name = m === "gt" ? "Ground-truth scan" : st.opts.names[m];
+  $("side-title").textContent = name;
+  const r = row(st.c);
+  $("side-stats").textContent = m === "gt" ? `subject ${st.s}, ${st.opts.expressions[st.e]}, ${st.v}` :
+    `${st.c}: ${r[m] != null ? r[m].toFixed(2) + " mm" : "not scored"}` +
+    (r[m + "_delta"] != null ? `, ${r[m + "_delta"] >= 0 ? "+" : ""}${r[m + "_delta"].toFixed(2)} mm vs clean` : "") +
+    (r[m + "_bench"] != null ? `; all test photos ${r[m + "_bench"] >= 0 ? "+" : ""}${r[m + "_bench"].toFixed(3)} mm` : "");
+  side.resize(); main.resize(); side.frame(1.25); main.frame();
+}
+$("side-close").onclick = () => { st.focus = null; $("stage").classList.remove("split"); side.clear(); setTimeout(() => { main.resize(); main.frame(); }, 30); };
+
+// ---------------------------------------------------------------- photos, damage picker, table
 function photoUrl(v, c) { return "/api/photo?" + q({ s: st.s, e: st.e, v, c }); }
+const pname = c => st.opts.conditions.find(x => x.id === c)?.name || c;
 function showPhotos() {
   $("main-photo").src = photoUrl(st.v, st.c);
-  const cn = st.opts.conditions.find(x => x.id === st.c)?.name || "";
-  $("main-cap").textContent = `subject ${st.s} · ${st.opts.expressions[st.e]} · ${st.v} · ${st.c} ${st.c === "clean" ? "" : "(" + cn + ")"}`;
+  $("main-cap").textContent = `Subject ${st.s}, ${st.opts.expressions[st.e]}, ${st.v}, ${st.c === "clean" ? "clean" : st.c + " " + pname(st.c)}`;
   $("thumbs").innerHTML = st.opts.views.map(v =>
     `<figure data-v="${v}" class="${v === st.v ? "on" : ""}"><img src="${photoUrl(v, st.c)}"><figcaption>${v}</figcaption></figure>`).join("");
   for (const f of $("thumbs").children) f.onclick = () => { st.v = f.dataset.v; refresh(); };
-  const profs = [...new Set(st.opts.conditions.filter(c => c.id !== "clean").map(c => c.id.split("_")[0]))];
-  let h = `<span class="pn">clean</span><button data-c="clean" class="${st.c === "clean" ? "on" : ""}" style="grid-column:span 3">clean photo</button>`;
-  for (const p of profs) {
-    const nm = st.opts.conditions.find(c => c.id.startsWith(p + "_")).name;
-    h += `<span class="pn" title="${nm}">${p} ${nm}</span>` + [1, 2, 3].map(s =>
-      `<button data-c="${p}_s${s}" class="${st.c === p + "_s" + s ? "on" : ""}">s${s}</button>`).join("");
-  }
+  let h = `<span class="pn">clean</span><button data-c="clean" class="${st.c === "clean" ? "on" : ""}" style="grid-column:span 3">clean</button>`;
+  for (const p of profiles()) h += `<span class="pn" title="${pname(p + "_s1")}">${p} ${pname(p + "_s1")}</span>` +
+    [1, 2, 3].map(s => `<button data-c="${p}_s${s}" class="${st.c === p + "_s" + s ? "on" : ""}">s${s}</button>`).join("");
   $("cond-grid").innerHTML = h;
-  for (const b of $("cond-grid").querySelectorAll("button")) b.onclick = () => { st.c = b.dataset.c; refresh(false); };
+  for (const b of $("cond-grid").querySelectorAll("button")) b.onclick = () => select(b.dataset.c);
 }
-function fmt(v, d = 2, sign = false) { return v == null ? '<span class="muted">–</span>' : (sign && v >= 0 ? "+" : "") + v.toFixed(d); }
-function heat(v) { if (v == null) return ""; const a = Math.min(Math.abs(v) / 0.6, 1);
-  return v > 0 ? `background:rgba(255,90,70,${0.12 + 0.5 * a})` : `background:rgba(80,200,140,${0.12 + 0.4 * a})`; }
+const profiles = () => [...new Set(st.opts.conditions.filter(c => c.id !== "clean").map(c => c.id.split("_")[0]))];
+function shade(v, scale) { if (v == null) return ""; const a = Math.min(Math.abs(v) / scale, 1);
+  return `background:rgba(var(${v > 0 ? "--worse" : "--better"}),${(0.08 + 0.55 * a).toFixed(2)})`; }
+function value(r, m) {
+  if (st.env === "2") { const g = r[m] != null && r[m + "_corr"] != null ? r[m] - r[m + "_corr"] : null; return [g == null ? null : -g, 0.3]; }
+  if (st.val === "error") return [st.scope === "photo" ? r[m] : null, null];
+  return st.scope === "photo" ? [r[m + "_delta"], 0.6] : [r[m + "_bench"], 0.25];
+}
+function fmt(v, d) { return v == null ? '<span class="muted">·</span>' : (v > 0 && st.val !== "error" ? "+" : "") + v.toFixed(d); }
 function drawTable() {
   const R = st.results; if (!R) return;
-  const ms = st.models;
-  $("ttitle").textContent = `Results · ${R.image} · ${st.env === "1" ? "benchmark (damage)" : "damage + correction"}`;
-  $("tnote").textContent = st.env === "1"
-    ? "error = scan error of this photo (mm); change = vs the same clean photo; benchmark = average change over all test photos. Click a row to show it. " + R.note
-    : (R.corrections ? "corrected = after the corrector; gain = degraded − corrected (positive = better). " :
-       "No corrector has produced mesh-level results yet. When it does (files in /mnt/DataBunker/corrections), they appear here.");
-  let h = "<tr><th>condition</th><th>damage</th>" + ms.map(m => st.env === "1"
-    ? `<th>${st.opts.names[m]} error</th><th>change</th><th>benchmark</th>`
-    : `<th>${st.opts.names[m]} degraded</th><th>corrected</th><th>gain</th>`).join("") + "</tr>";
-  for (const r of R.rows) {
-    h += `<tr data-c="${r.condition}" class="${r.condition === st.c ? "on" : ""}"><td>${r.condition}</td><td>${r.name.replaceAll("_", " ")}</td>`;
-    for (const m of ms) {
-      if (st.env === "1") h += `<td>${fmt(r[m])}</td><td style="${heat(r[m + "_delta"])}">${fmt(r[m + "_delta"], 2, true)}</td><td style="${heat(r[m + "_bench"])}">${fmt(r[m + "_bench"], 3, true)}</td>`;
-      else { const g = r[m] != null && r[m + "_corr"] != null ? r[m] - r[m + "_corr"] : null;
-             h += `<td>${fmt(r[m])}</td><td>${fmt(r[m + "_corr"])}</td><td style="${heat(g == null ? null : -g)}">${fmt(g, 2, true)}</td>`; }
-    }
+  const ms = st.models.filter(m => m !== "gt");
+  const envName = { "1": "Benchmark", "2": "Correction" }[st.env];
+  $("ttitle").textContent = `${envName}, photo ${R.image}`;
+  $("tnote").textContent = st.env === "2"
+    ? (R.corrections ? "Gain = degraded error minus corrected error (green is an improvement)." :
+       "No corrector has mesh-level results yet; rows fill in when files appear in /mnt/DataBunker/corrections.")
+    : st.val === "error" ? "Scan error of this photo in mm." :
+      st.scope === "photo" ? "Change in scan error vs the same clean photo, mm. Red is worse." :
+      "Average change over every test photo where all models made a mesh, mm.";
+  const d = st.val === "error" ? 2 : (st.scope === "photo" ? 2 : 3);
+  let h = `<thead><tr><th></th>${ms.map(m => `<th class="gap"></th><th colspan="3">${st.opts.names[m]}</th>`).join("")}</tr>` +
+          `<tr><th></th>${ms.map(() => '<th class="gap"></th><th>s1</th><th>s2</th><th>s3</th>').join("")}</tr></thead><tbody>`;
+  const clean = row("clean");
+  h += `<tr><td class="name"><b>clean</b> error</td>${ms.map(m => `<td class="gap"></td><td class="cell ${st.c === "clean" ? "on" : ""}" data-c="clean" colspan="3">${clean[m] != null ? clean[m].toFixed(2) + " mm" : '<span class="muted">·</span>'}</td>`).join("")}</tr>`;
+  for (const p of profiles()) {
+    h += `<tr><td class="name"><b>${p}</b> ${pname(p + "_s1")}</td>`;
+    for (const m of ms) { h += '<td class="gap"></td>';
+      for (const s of [1, 2, 3]) { const c = `${p}_s${s}`; const [v, sc] = value(row(c), m);
+        h += `<td class="cell ${st.c === c ? "on" : ""}" data-c="${c}" style="${sc ? shade(v, sc) : ""}" title="${st.opts.names[m]} ${c}">${fmt(v, d)}</td>`; } }
     h += "</tr>";
   }
-  $("table").innerHTML = h;
-  for (const tr of $("table").querySelectorAll("tr[data-c]")) tr.onclick = () => { st.c = tr.dataset.c; refresh(false); };
+  $("table").innerHTML = h + "</tbody>";
+  for (const td of $("table").querySelectorAll("td.cell")) td.onclick = () => select(td.dataset.c);
 }
+function select(c) { st.c = c; showPhotos(); drawTable(); show3d(); }
 let tableReq = 0;
-async function refresh(reloadTable = true) {
+async function refresh() {
   showPhotos();
-  if (reloadTable || !st.results) {
-    const id = ++tableReq;                       // ignore an older response that arrives after a newer click
-    const r = await fetch("/api/results?" + q({ s: st.s, e: st.e, v: st.v, env: st.env }));
-    const j = await r.json();
-    if (id !== tableReq) return;
-    st.results = j;
-  }
-  drawTable(); show3d();
+  const id = ++tableReq;
+  const j = await (await fetch("/api/results?" + q({ s: st.s, e: st.e, v: st.v, env: st.env }))).json();
+  if (id !== tableReq) return;
+  st.results = j; drawTable(); show3d();
 }
 
 // ---------------------------------------------------------------- controls
+function seg(id, onPick) { for (const b of $(id).children) b.onclick = () => {
+  for (const x of $(id).children) x.classList.toggle("on", x === b); onPick(b.dataset.v); }; }
 async function init() {
   st.opts = await (await fetch("/api/options")).json(); st.models = [...st.opts.models];
-  $("subj").innerHTML = st.opts.subjects.map(s => `<button data-v="${s}" class="${s === st.s ? "on" : ""}">subject ${s}</button>`).join("");
-  $("expr").innerHTML = Object.entries(st.opts.expressions).map(([k, v]) => `<option value="${k}" ${+k === st.e ? "selected" : ""}>${k} · ${v}</option>`).join("");
+  $("subj").innerHTML = st.opts.subjects.map(s => `<button data-v="${s}" class="${s === st.s ? "on" : ""}">Subject ${s}</button>`).join("");
+  $("expr").innerHTML = Object.entries(st.opts.expressions).map(([k, v]) => `<option value="${k}" ${+k === st.e ? "selected" : ""}>${v}</option>`).join("");
   $("modelboxes").innerHTML = st.opts.models.map(m => `<label><input type="checkbox" data-m="${m}" checked> ${st.opts.names[m]}</label>`).join("");
-  for (const t of ["env", "subj"]) for (const b of $(t).children) b.onclick = () => {
-    for (const x of $(t).children) x.classList.toggle("on", x === b);
-    if (t === "env") st.env = b.dataset.v; else st.s = +b.dataset.v; refresh();
-  };
+  seg("env", v => { st.env = v; document.body.classList.toggle("app", v === "3"); if (v !== "3") refresh(); });
+  seg("subj", v => { st.s = +v; geoCache.clear(); refresh(); });
+  seg("tscope", v => { st.scope = v; drawTable(); });
+  seg("tval", v => { st.val = v; drawTable(); });
   $("expr").onchange = () => { st.e = +$("expr").value; refresh(); };
   for (const cb of $("modelboxes").querySelectorAll("input")) cb.onchange = () => {
     st.models = st.opts.models.filter(m => $("modelboxes").querySelector(`[data-m=${m}]`).checked); drawTable(); show3d(); };
   $("withclean").onchange = show3d;
-  resize(); refresh();
+  refresh();
 }
-init().catch(e => { $("status").textContent = "error: " + e; });
+init().catch(e => { $("ptext").textContent = "Error: " + e; });
 </script>
 </body>
 </html>

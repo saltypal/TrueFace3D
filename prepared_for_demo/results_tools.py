@@ -35,6 +35,26 @@ def load_scores():
     return t
 
 
+def load_vits():
+    """ViT-S (RealDenseFace) scores with validity: 'flat' (the FLAME solve diverged, mesh has no depth) and 'bad_box'
+    (the detector returned a box far smaller than a face) are invalid fits, i.e. no usable mesh.
+    325/339/340: Kaggle K16 scores; 344/350/352: local scores of the non-flat K10 fits."""
+    parts = [pd.read_csv(p) for p in sorted((KAGGLE / "k16_scores").glob("tf3d-k16-score-vits-s*/scores_*.csv"))]
+    if (LOCAL / "k10_vits_nonflat" / "scores.csv").is_file():
+        parts.append(pd.read_csv(LOCAL / "k10_vits_nonflat" / "scores.csv"))
+    t = pd.concat(parts, ignore_index=True).drop_duplicates(["image_id", "condition", "protocol"])
+    flags = pd.read_csv("/mnt/DataBunker/corrector_data/test.csv")[["image_id", "condition", "flat", "bad_box"]]
+    t = t.merge(flags, on=["image_id", "condition"], how="left")
+    t["valid"] = ~(t.flat.fillna(False).astype(bool) | t.bad_box.fillna(False).astype(bool))
+    t.loc[~t.valid & (t.score_status == "success"), "score_status"] = "invalid_fit"
+    t["subject"] = t.image_id.str[:3].astype(int)
+    t["view"] = t.image_id.str.split("_").str[2]
+    t["expression"] = t.image_id.str.split("_").str[1].astype(int)
+    t["profile"] = np.where(t.condition == "clean", "clean", t.condition.str[:3].str.rstrip("_"))
+    t["severity"] = np.where(t.condition == "clean", 0, t.condition.str[-1:].replace("n", "0")).astype(int)
+    return t
+
+
 def load_fits():
     """Fit status per (model, photo, condition): local K10 for 344/350/352, K11 for the other three, SMIRK local."""
     k10 = pd.read_csv(LOCAL / "k10" / "fits.csv")
@@ -102,7 +122,7 @@ def render(ax, item, title="", light=(0.3, 0.4, 1.0)):
     from matplotlib.collections import PolyCollection
     ax.set_axis_off(); ax.set_title(title, fontsize=7)
     if item is None:
-        ax.text(0.5, 0.5, "no mesh\n(face not found)", ha="center", va="center", fontsize=7, color="gray",
+        ax.text(0.5, 0.5, "no valid mesh\n(face not found,\nor ViT-S flat)", ha="center", va="center", fontsize=7, color="gray",
                 transform=ax.transAxes)
         return
     v, f = np.asarray(item["vertices"], float), np.asarray(item["faces"])
@@ -120,8 +140,22 @@ def render(ax, item, title="", light=(0.3, 0.4, 1.0)):
     ax.set_xlim(v[:, 0].min(), v[:, 0].max()); ax.set_ylim(v[:, 1].min(), v[:, 1].max()); ax.set_aspect("equal")
 
 
+_INVALID = None
+
+
+def vits_invalid(condition, image_id):
+    """True when the ViT-S fit is flat (solver diverged) or used a wrong, tiny face box."""
+    global _INVALID
+    if _INVALID is None:
+        t = pd.read_csv("/mnt/DataBunker/corrector_data/test.csv")
+        _INVALID = set(zip(t.condition[t.flat | t.bad_box], t.image_id[t.flat | t.bad_box]))
+    return (condition, image_id) in _INVALID
+
+
 def _predict(args):
     model, condition, image_id = args
+    if model == "vits" and vits_invalid(condition, image_id):
+        return args, None
     try:
         return args, d.prediction_item(model, condition, image_id)
     except Exception as exc:                   # no fit / failed fit: the face was not found

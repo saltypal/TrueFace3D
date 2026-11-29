@@ -41,6 +41,7 @@ EXPRESSIONS = {1: "neutral", 2: "smile", 3: "mouth stretch", 19: "brow raiser"}
 VIEWS = ("front", "left45", "right45")
 CONDITIONS = ["clean"] + [f"{p}_s{s}" for p in PROFILES for s in (1, 2, 3)]
 CACHE = HERE / "viewer" / "cache"
+MODELS = rt.MODELS + ["vits"]
 CORRECTIONS = Path("/mnt/DataBunker/corrections")
 
 
@@ -51,6 +52,8 @@ def _mesh_job(args):
         if model == "gt":
             item = d.gt_item(s, e, v, colour="texture")
             mean = None
+        elif model == "vits" and rt.vits_invalid(c, f"{s}_{e:02d}_{v}"):
+            raise ValueError("ViT-S fit invalid: flat mesh (FLAME fit diverged) or wrong face box")
         else:
             item = d.prediction_item(model, c, f"{s}_{e:02d}_{v}")
             mean = item["mean_mm"]
@@ -97,11 +100,16 @@ class State:
         if self.scores is None or time.time() - self.loaded > 120:      # picks up new Kaggle scores
             S = rt.load_scores()
             P = S[S.protocol == "posed"]
+            V = rt.load_vits(); V = V[V.protocol == "posed"]
+            vc = rt.paired(V, models=["vits"])
+            vbench = vc[vc.condition != "clean"].groupby("condition").delta_mm.mean().rename("vits")
+            P = pd.concat([P, V[V.columns.intersection(P.columns)]], ignore_index=True)
             extra = [pd.read_csv(p) for p in sorted(CORRECTIONS.glob("*.csv"))] if CORRECTIONS.is_dir() else []
             self.corr = pd.concat(extra, ignore_index=True) if extra else pd.DataFrame(
                 columns=["model", "image_id", "condition", "mean_mm"])
-            C = rt.paired(P)
+            C = rt.paired(P[P.model.isin(rt.MODELS)])
             self.bench = C[C.condition != "clean"].groupby(["condition", "model"]).delta_mm.mean().unstack()
+            self.bench = self.bench.join(vbench, how="outer")
             self.scores, self.loaded = P, time.time()
         return self.scores
 
@@ -127,7 +135,7 @@ def results(s, e, v, env):
     out = []
     for c in CONDITIONS:
         row = {"condition": c, "profile": c.split("_")[0], "name": getattr(PROFILES.get(c.split("_")[0]), "name", "clean")}
-        for m in rt.MODELS:
+        for m in MODELS:
             mm = rows.at[c, m] if c in rows.index and m in rows.columns else np.nan
             cl = rows.at["clean", m] if "clean" in rows.index and m in rows.columns else np.nan
             row[m] = None if np.isnan(mm) else round(float(mm), 3)
@@ -138,9 +146,8 @@ def results(s, e, v, env):
                 k = STATE.corr[(STATE.corr.model == m + "+corr") & (STATE.corr.image_id == img) & (STATE.corr.condition == c)]
                 row[m + "_corr"] = None if k.empty else round(float(k.mean_mm.iloc[0]), 3)
         out.append(row)
-    have = sorted({m for m in rt.MODELS for r in out if r[m] is not None})
-    return {"image": img, "rows": out, "models_scored": have, "corrections": int(len(STATE.corr)),
-            "note": "" if have == rt.MODELS else "Some models are not scored for this person yet (Kaggle scoring)."}
+    have = [m for m in MODELS if any(r[m] is not None for r in out)]
+    return {"image": img, "rows": out, "models_scored": have, "corrections": int(len(STATE.corr))}
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -168,8 +175,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return super().do_GET()
             if u.path == "/api/options":
                 return self._send(json.dumps({
-                    "subjects": list(SHOWABLE), "expressions": EXPRESSIONS, "views": VIEWS, "models": rt.MODELS,
-                    "names": {m: d.NAMES[m] for m in rt.MODELS},
+                    "subjects": list(SHOWABLE), "expressions": EXPRESSIONS, "views": VIEWS, "models": MODELS,
+                    "names": {m: d.NAMES[m] for m in MODELS},
                     "conditions": [{"id": c, "name": "clean" if c == "clean" else
                                     getattr(PROFILES[c.split("_")[0]], "name", c).replace("_", " ")} for c in CONDITIONS],
                 }).encode(), "application/json")
@@ -191,7 +198,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send(json.dumps({"error": f"{type(exc).__name__}: {exc}"}).encode(), "application/json", 500)
 
 
+def prebuild(workers=2):
+    """Fill the mesh cache for every showable photo (all expressions, views, conditions, models) in the background."""
+    jobs = []
+    for s in SHOWABLE:
+        for e in EXPRESSIONS:
+            for v in VIEWS:
+                jobs.append(("gt", s, e, v, "clean", CACHE / "gt" / f"{s}_{e:02d}_{v}" / "gt.ply"))
+                for c in CONDITIONS:
+                    for m in MODELS:
+                        p = CACHE / m / f"{s}_{e:02d}_{v}" / f"{c}.ply"
+                        if not p.exists() and not p.with_suffix(".missing").exists():
+                            jobs.append((m, s, e, v, c, p))
+    jobs = [j for j in jobs if not j[-1].exists()]
+    print(f"prebuild: {len(jobs)} meshes to build", flush=True)
+    import multiprocessing
+    with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+        for i, _ in enumerate(pool.map(_mesh_job, jobs, chunksize=4), 1):
+            if i % 50 == 0 or i == len(jobs):
+                print(f"prebuild {i}/{len(jobs)}", flush=True)
+
+
 if __name__ == "__main__":
+    if "--prebuild" in sys.argv:
+        prebuild(int(os.environ.get("TRUEFACE3D_EXPLORER_WORKERS", "2")))
+        sys.exit(0)
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"TrueFace3D explorer on http://localhost:{PORT}/", flush=True)
     srv.serve_forever()

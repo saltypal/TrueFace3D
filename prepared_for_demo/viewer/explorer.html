@@ -73,7 +73,7 @@
   .muted { color:var(--muted); }
   #appearance { display:none; padding:24px 28px; color:var(--muted); max-width:760px; }
   #appearance h2 { color:var(--text); font-size:15px; margin:0 0 8px; }
-  body.app #appearance { display:block; } body.app #right > * { display:none; } body.app #right { display:block; }
+  body.app #right > :not(#appearance) { display:none; } body.app #appearance { display:block; } body.app #right { display:block; }
 </style>
 </head>
 <body>

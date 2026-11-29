@@ -69,6 +69,8 @@ PINNED = {
                "Pixel3DMM/src/pixel3dmm/preprocessing/PIPNet"),
     # HRN (Lei et al. 2023): weights come from the private tf3d-hrn-assets dataset (see link_hrn_assets)
     "HRN": ("https://github.com/youngLBW/HRN.git", "58833698fd199fc08574a3cb9a8d8959fc58c213", "HRN"),
+    # SMIRK (Retsinas et al. 2024): weights come from the private tf3d-smirk-assets dataset (see link_smirk_assets)
+    "smirk": ("https://github.com/georgeretsi/smirk.git", "c7de404c4389f073906a6db1adabf62efcea3f35", "smirk"),
 }
 
 # Appearance upstreams, pinned to the commits inspected on 2026-11-23.

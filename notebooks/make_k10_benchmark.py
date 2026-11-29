@@ -68,6 +68,13 @@ ck = sorted(Path("/kaggle/input").glob("**/EMOCA_v2_lr_mse_20.ckpt")) if Path("/
 if ck:
     os.environ["TRUEFACE3D_EMOCA_CKPT"] = str(ck[0]); print("[setup] EMOCA checkpoint", ck[0], flush=True)
 assert "emoca" not in MODELS or ck, "attach the tf3d-emoca-v2 dataset"
+if "smirk" in MODELS:
+    assert "not attached" not in str(REPORT.get("smirk_assets")), "attach the tf3d-smirk-assets dataset"
+    try:
+        importlib.import_module("mediapipe")
+    except Exception:  # noqa: BLE001
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mediapipe"], check=False)
+    print("[smirk] mediapipe", getattr(importlib.import_module("mediapipe"), "__version__", "?"), flush=True)
 if "hrn" in MODELS:
     assert "not attached" not in str(REPORT.get("hrn_assets")), "attach the tf3d-hrn-assets dataset"
     for pkg, mod in (("tensorflow", "tensorflow"), ("face_alignment", "face_alignment"), ("kornia", "kornia")):
@@ -114,7 +121,10 @@ runner.launch("src.kaggle.facescape_jobs:run_job", gate_job, OUT / "logs_gate", 
 GATE = fj.read_records(GATE_OUT)
 print("[gate]", [(g["image_id"], g["fit_status"], g.get("wall_seconds"), (g.get("message") or "")[:300]) for g in GATE], flush=True)
 print((OUT / "logs_gate" / "worker_gpu0.log").read_text()[-3000:])
-assert len(GATE) == len(MODELS) and all(g["fit_status"] == "success" for g in GATE), "gate fit failed; see the log above"'''),
+PASSED = [m for m in MODELS if any(g["model"] == m and g["fit_status"] == "success" for g in GATE)]
+print("[gate] passed:", PASSED, "| failed:", [m for m in MODELS if m not in PASSED], flush=True)
+assert PASSED, "every gate fit failed; see the log above"
+MODELS = PASSED            # a model whose gate failed is skipped; the others still run'''),
         md("## 6. Full run on both GPUs (stops starting new fits after 10.25 h so the zip finishes inside 12 h)"),
         code('''DEADLINE = T0 + 10.25 * 3600
 JOBS = fj.make_jobs(ROWS, MODELS, OUT)
@@ -170,8 +180,8 @@ def main():
     written.append(save(REPO / "notebooks" / "kaggle" / "K11_deca_emoca_mica.ipynb",
                         cells(("deca", "emoca", "mica"), subjects=(325, 339, 340, 344, 350, 352), prefix="k11")))
     # K14: HRN (CUDA only; BFM topology) on all six test subjects. SMIRK runs locally on CPU.
-    written.append(save(REPO / "notebooks" / "kaggle" / "K14_hrn.ipynb",
-                        cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k14", quality=False)))
+    written.append(save(REPO / "notebooks" / "kaggle" / "K14_hrn_smirk.ipynb",
+                        cells(("hrn", "smirk"), subjects=(325, 339, 340, 344, 350, 352), prefix="k14", quality=False)))
     for p in written:
         print(p)
 

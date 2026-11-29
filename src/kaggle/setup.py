@@ -265,6 +265,19 @@ def link_hrn_assets(project=paths.PROJECT):
     return str(root)
 
 
+def link_smirk_assets(project=paths.PROJECT):
+    """Link the private tf3d-smirk-assets dataset into third_party/smirk where its demo code expects files."""
+    hits = sorted(Path("/kaggle/input").glob("**/SMIRK_em1.pt"))
+    if not hits:
+        return "tf3d-smirk-assets not attached"
+    root = hits[0].parents[1]
+    smirk = project / "third_party/smirk"
+    link(hits[0], smirk / "pretrained_models/SMIRK_em1.pt")
+    link(next(root.glob("**/face_landmarker.task")), smirk / "assets/face_landmarker.task")
+    link(next(root.glob("**/generic_model.pkl")), smirk / "assets/FLAME2020/generic_model.pkl")
+    return str(root)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true")
@@ -287,6 +300,7 @@ def main(argv=None):
     report["upstreams"] = clone_upstreams(third, not args.skip_appearance)
     report["missing_weights"] = link_assets()
     report["hrn_assets"] = link_hrn_assets()
+    report["smirk_assets"] = link_smirk_assets()
     if not args.skip_appearance:
         pip_install(["pyfacer"])
         report["appearance"] = prepare_appearance()

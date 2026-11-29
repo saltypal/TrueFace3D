@@ -167,3 +167,64 @@ def predictions(models, conditions, image_id, workers=3):
     jobs = [(m, c, image_id) for m in models for c in conditions]
     with ProcessPoolExecutor(workers) as pool:
         return {(m, c): item for (m, c, _), item in pool.map(_predict, jobs, chunksize=2)}
+
+
+# ------------------------------------------------------------------ cached meshes (built on Kaggle, K18)
+VIEW_CACHE = Path(__file__).resolve().parent / "viewer" / "cache"
+
+
+def read_ply(path):
+    """Read the binary PLY written by viewer_items.write_ply: (vertices, faces, colors or None)."""
+    raw = Path(path).read_bytes()
+    end = raw.index(b"end_header\n") + len(b"end_header\n")
+    head = raw[:end].decode("ascii").splitlines()
+    nv = int(next(l for l in head if l.startswith("element vertex")).split()[-1])
+    nf = int(next(l for l in head if l.startswith("element face")).split()[-1])
+    has_c = any("red" in l for l in head)
+    vt = np.dtype([("p", "<f4", 3), ("c", "u1", 3)]) if has_c else np.dtype([("p", "<f4", 3)])
+    vb = np.frombuffer(raw, vt, nv, end)
+    fb = np.frombuffer(raw, np.dtype([("n", "u1"), ("i", "<i4", 3)]), nf, end + nv * vt.itemsize)
+    return vb["p"].astype(float), fb["i"].astype(int), (vb["c"] / 255.0 if has_c else None)
+
+
+def cached_item(model, image_id, condition):
+    """The explorer's cached mesh as a render item, or None (not cached, no face found, or invalid ViT-S fit)."""
+    import json
+    p = VIEW_CACHE / model / image_id / ("gt.ply" if model == "gt" else f"{condition}.ply")
+    if not p.is_file():
+        return None
+    v, f, c = read_ply(p)
+    meta = p.with_suffix(".json")
+    mean = json.loads(meta.read_text())["mean_mm"] if meta.is_file() else None
+    return {"vertices": v, "faces": f, "colors": c, "mean_mm": mean}
+
+
+def cache_status(models, image_id, conditions):
+    """How many of the wanted meshes are in the cache: {model: (cached, missing-with-reason, not built)}."""
+    out = {}
+    for m in models:
+        d = VIEW_CACHE / m / image_id
+        out[m] = (sum((d / f"{c}.ply").is_file() for c in conditions),
+                  sum((d / f"{c}.missing").is_file() for c in conditions),
+                  sum(not (d / f"{c}.ply").is_file() and not (d / f"{c}.missing").is_file() for c in conditions))
+    return pd.DataFrame(out, index=["cached", "no mesh", "not built"]).T
+
+
+def plotly_meshes(items, titles, height=420):
+    """Side-by-side interactive 3D meshes inside the notebook (no server needed). items: render items or None."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+    fig = make_subplots(rows=1, cols=len(items), specs=[[{"type": "scene"}] * len(items)], subplot_titles=titles,
+                        horizontal_spacing=0.01)
+    for k, it in enumerate(items, 1):
+        if it is None:
+            continue
+        v, f = it["vertices"], it["faces"]
+        col = it.get("colors")
+        kw = {"vertexcolor": [f"rgb({int(r*255)},{int(g*255)},{int(b*255)})" for r, g, b in col]} if col is not None else {"color": "#c9b8a8"}
+        fig.add_trace(go.Mesh3d(x=v[:, 0], y=v[:, 1], z=v[:, 2], i=f[:, 0], j=f[:, 1], k=f[:, 2], flatshading=False,
+                                lighting=dict(ambient=0.45, diffuse=0.7, specular=0.1), hoverinfo="skip", **kw), 1, k)
+        fig.layout[f"scene{k if k > 1 else ''}"].update(aspectmode="data", xaxis_visible=False, yaxis_visible=False,
+                                                        zaxis_visible=False, camera=dict(eye=dict(x=0, y=0, z=1.6), up=dict(x=0, y=1, z=0)))
+    fig.update_layout(height=height, margin=dict(l=0, r=0, t=30, b=0), showlegend=False)
+    return fig

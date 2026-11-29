@@ -35,7 +35,9 @@ import demo_tools as d  # noqa: E402
 import results_tools as rt  # noqa: E402
 from src.robustness.profiles import PROFILES  # noqa: E402
 
-PORT = int(os.environ.get("TRUEFACE3D_EXPLORER_PORT", "8766"))
+PORT = int(os.environ.get("TRUEFACE3D_EXPLORER_PORT", "8765"))   # one fixed address for the whole project
+BUILD = os.environ.get("TRUEFACE3D_EXPLORER_BUILD") == "1"          # model meshes come from the Kaggle-built cache
+REGION_NAMES = ("forehead", "nose", "mouth", "cheeks", "eyes")
 SHOWABLE = (340, 344)
 EXPRESSIONS = {1: "neutral", 2: "smile", 3: "mouth stretch", 19: "brow raiser"}
 VIEWS = ("front", "left45", "right45")
@@ -86,6 +88,8 @@ class State:
             return path, None
         if path.with_suffix(".missing").exists():
             return None, path.with_suffix(".missing").read_text()
+        if model != "gt" and not BUILD:      # never compute model meshes on screen; the scan meshes are cheap
+            return None, "not cached yet (the Kaggle cache build is still running)"
         with self.lock:
             fut = self.pending.get(path)
             if fut is None:
@@ -110,6 +114,17 @@ class State:
             C = rt.paired(P[P.model.isin(rt.MODELS)])
             self.bench = C[C.condition != "clean"].groupby(["condition", "model"]).delta_mm.mean().unstack()
             self.bench = self.bench.join(vbench, how="outer")
+            # region scores (Kaggle K16 reg*) and the model-vs-its-own-clean comparison (self_compare.py)
+            parts = [pd.read_csv(p) for p in sorted(rt.KAGGLE.glob("k16_scores/tf3d-k16-score-reg*-s*/scores_*.csv"))]
+            R = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["model", "image_id", "condition"])
+            if len(R):
+                R = R[(R.protocol == "posed") & (R.score_status == "success")].drop_duplicates(["model", "image_id", "condition"])
+            self.regions = R.set_index(["model", "image_id", "condition"]) if len(R) else None
+            sc_path = rt.LOCAL / "self_compare.csv"
+            SC = pd.read_csv(sc_path) if sc_path.is_file() else pd.DataFrame(columns=["model", "image_id", "condition", "status"])
+            SC = SC[SC.status == "ok"]
+            self.selfc = SC.set_index(["model", "image_id", "condition"]) if len(SC) else None
+            self.selfc_bench = SC.groupby(["condition", "model"])[[c for c in SC.columns if c.startswith("s_")]].mean() if len(SC) else None
             self.scores, self.loaded = P, time.time()
         return self.scores
 
@@ -142,12 +157,61 @@ def results(s, e, v, env):
             row[m + "_delta"] = None if np.isnan(mm) or np.isnan(cl) or c == "clean" else round(float(mm - cl), 3)
             b = STATE.bench.at[c, m] if c in STATE.bench.index and m in STATE.bench.columns else np.nan
             row[m + "_bench"] = None if np.isnan(b) else round(float(b), 3)
+            sv = STATE.selfc.loc[(m, img, c), "s_face"] if STATE.selfc is not None and (m, img, c) in STATE.selfc.index else np.nan
+            row[m + "_self"] = None if np.isnan(sv) else round(float(sv), 3)
+            sb = STATE.selfc_bench.loc[(c, m), "s_face"] if STATE.selfc_bench is not None and (c, m) in STATE.selfc_bench.index else np.nan
+            row[m + "_selfbench"] = None if np.isnan(sb) else round(float(sb), 3)
             if env == "2":
                 k = STATE.corr[(STATE.corr.model == m + "+corr") & (STATE.corr.image_id == img) & (STATE.corr.condition == c)]
                 row[m + "_corr"] = None if k.empty else round(float(k.mean_mm.iloc[0]), 3)
         out.append(row)
     have = [m for m in MODELS if any(r[m] is not None for r in out)]
     return {"image": img, "rows": out, "models_scored": have, "corrections": int(len(STATE.corr))}
+
+
+def region_overlay(s, e, v, c):
+    """Scan points of each REALY region projected into the shown photo (same 640 px thumbnail as /api/photo)."""
+    from src.facescape.regions import region_masks
+    case = d.case(s, e, v, c)
+    h, w = case.image().shape[:2]
+    k = 640.0 / max(h, w) if max(h, w) > 640 else 1.0
+    uv = case.project(case.gt_vertices_camera()) * k
+    rng = np.random.default_rng(0)
+    out = {}
+    for name, mk in region_masks().items():
+        idx = np.flatnonzero(mk)
+        idx = idx[rng.choice(len(idx), min(1200, len(idx)), replace=False)]
+        out[name] = np.round(uv[idx], 1).tolist()
+    return {"width": round(w * k), "height": round(h * k), "regions": out}
+
+
+def region_table(s, e, v, c):
+    """Per region and model: change vs the clean photo against the scan (whole-face and region-wise alignment),
+    the movement vs the model's own clean mesh, and the same three averaged over all test photos."""
+    STATE.table()
+    img = f"{s}_{e:02d}_{v}"
+    R, SC = STATE.regions, STATE.selfc
+    rows = []
+    for m in MODELS:
+        for r in REGION_NAMES:
+            row = {"model": m, "region": r}
+            for a in ("g", "r"):
+                col = f"{a}_{r}"
+                cur = R.loc[(m, img, c), col] if R is not None and (m, img, c) in R.index and col in R.columns else np.nan
+                cl = R.loc[(m, img, "clean"), col] if R is not None and (m, img, "clean") in R.index and col in R.columns else np.nan
+                row[a] = None if np.isnan(cur) else round(float(cur), 3)
+                row[a + "_delta"] = None if np.isnan(cur) or np.isnan(cl) or c == "clean" else round(float(cur - cl), 3)
+                if R is not None and col in R.columns and c != "clean":
+                    t = R.reset_index(); t = t[t.model == m]
+                    base = t[t.condition == "clean"].set_index("image_id")[col]
+                    dd = t[t.condition == c].set_index("image_id")[col] - base
+                    row[a + "_bench"] = None if dd.dropna().empty else round(float(dd.mean()), 3)
+            sv = SC.loc[(m, img, c), f"s_{r}"] if SC is not None and (m, img, c) in SC.index else np.nan
+            row["s"] = None if np.isnan(sv) else round(float(sv), 3)
+            sb = STATE.selfc_bench.loc[(c, m), f"s_{r}"] if STATE.selfc_bench is not None and (c, m) in STATE.selfc_bench.index else np.nan
+            row["s_bench"] = None if np.isnan(sb) else round(float(sb), 3)
+            rows.append(row)
+    return {"image": img, "condition": c, "rows": rows, "region_scores": R is not None}
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -191,6 +255,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if path is None:
                     return self._send(json.dumps({"error": err}).encode(), "application/json", 404)
                 return self._send(path.read_bytes(), "application/octet-stream")
+            if u.path == "/api/regions":
+                return self._send(json.dumps(region_overlay(s, e, v, c)).encode(), "application/json")
+            if u.path == "/api/region_table":
+                return self._send(json.dumps(region_table(s, e, v, c)).encode(), "application/json")
             if u.path == "/api/results":
                 return self._send(json.dumps(results(s, e, v, q.get("env", "1"))).encode(), "application/json")
             self._send(b'{"error": "unknown"}', "application/json", 404)

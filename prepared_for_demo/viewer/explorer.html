@@ -71,6 +71,17 @@
   td.cell.on { outline:2px solid var(--accent); }
   th.gap, td.gap { width:10px; padding:0; }
   .muted { color:var(--muted); }
+  #photowrap { position:relative; }
+  #overlay { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; display:none; }
+  body.reg #overlay { display:block; }
+  #reglegend { display:none; gap:8px; flex-wrap:wrap; font-size:11.5px; margin:6px 0 0; }
+  body.reg #reglegend { display:flex; } #reglegend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; }
+  #regionpanel { display:none; border-left:1px solid var(--line); background:#171a20; overflow:auto; padding:10px 12px; }
+  #stage.reg { grid-template-columns:1fr 1fr; } #stage.reg #regionpanel { display:block; }
+  #stage.reg.split { grid-template-columns:1fr 1fr 1fr; }
+  #regionpanel h4 { margin:0 0 4px; font-size:13px; font-weight:600; } #regionpanel p { color:var(--muted); font-size:11.5px; margin:0 0 8px; }
+  #regionpanel table { margin:0; } #regionpanel td, #regionpanel th { padding:2px 5px; font-size:11.5px; }
+  #regionpanel thead th { position:static; }
   #appearance { display:none; padding:24px 28px; color:var(--muted); max-width:760px; }
   #appearance h2 { color:var(--text); font-size:15px; margin:0 0 8px; }
   body.app #right > :not(#appearance) { display:none; } body.app #appearance { display:block; } body.app #right { display:block; }
@@ -84,10 +95,12 @@
   <label>Expression <select id="expr"></select></label>
   <span id="modelboxes" style="display:flex;gap:10px"></span>
   <label><input type="checkbox" id="withclean" checked> Clean row</label>
+  <label><input type="checkbox" id="regions"> Regions</label>
 </header>
 <main>
   <section id="left">
-    <img id="main-photo" alt="input photo">
+    <div id="photowrap"><img id="main-photo" alt="input photo"><canvas id="overlay"></canvas></div>
+    <div id="reglegend"></div>
     <div id="main-cap"></div>
     <div id="thumbs"></div>
     <h3>Damage</h3>
@@ -101,6 +114,7 @@
         <div id="hint">Drag to rotate, right-drag to pan, scroll to zoom. Click a mesh to open it on its own.</div>
         <div id="labels"></div>
       </div>
+      <div class="pane" id="regionpanel"><h4 id="rp-title">Regions</h4><p id="rp-note"></p><table id="rp-table"></table></div>
       <div class="pane" id="side">
         <div id="side-head"><div><b id="side-title"></b><div id="side-stats"></div></div><button id="side-close">Close</button></div>
       </div>
@@ -109,7 +123,7 @@
       <div id="tbar">
         <b id="ttitle"></b>
         <div class="seg" id="tscope"><button data-v="photo" class="on">This photo</button><button data-v="bench">All test photos</button></div>
-        <div class="seg" id="tval"><button data-v="delta" class="on">Change vs clean</button><button data-v="error">Error</button></div>
+        <div class="seg" id="tval"><button data-v="delta" class="on">Change vs clean (scan)</button><button data-v="error">Error vs scan</button><button data-v="self">Movement vs own clean</button></div>
         <span id="tnote"></span>
       </div>
       <table id="table"></table>
@@ -179,7 +193,7 @@ async function getMesh(model, cond) {
 }
 function material(g) { const hasC = !!g.getAttribute("color");
   return new THREE.MeshStandardMaterial({ vertexColors: hasC, color: hasC ? 0xffffff : 0xc9b8a8, roughness: .75, side: THREE.DoubleSide }); }
-function reason(err) { return /flat|wrong face box/i.test(err) ? "no valid mesh (flat fit)" : "no mesh: face not found"; }
+function reason(err) { return /not cached/i.test(err) ? "not cached yet" : /flat|wrong face box/i.test(err) ? "no valid mesh (flat fit)" : "no mesh: face not found"; }
 function row(cond) { return (st.results?.rows || []).find(r => r.condition === cond) || {}; }
 function caption(m, c) {
   if (m === "gt") return "Ground-truth scan";
@@ -265,6 +279,7 @@ function shade(v, scale) { if (v == null) return ""; const a = Math.min(Math.abs
 function value(r, m) {
   if (st.env === "2") { const g = r[m] != null && r[m + "_corr"] != null ? r[m] - r[m + "_corr"] : null; return [g == null ? null : -g, 0.3]; }
   if (st.val === "error") return [st.scope === "photo" ? r[m] : null, null];
+  if (st.val === "self") return [st.scope === "photo" ? r[m + "_self"] : r[m + "_selfbench"], 2.0];
   return st.scope === "photo" ? [r[m + "_delta"], 0.6] : [r[m + "_bench"], 0.25];
 }
 function fmt(v, d) { return v == null ? '<span class="muted">·</span>' : (v > 0 && st.val !== "error" ? "+" : "") + v.toFixed(d); }
@@ -277,6 +292,7 @@ function drawTable() {
     ? (R.corrections ? "Gain = degraded error minus corrected error (green is an improvement)." :
        "No corrector has mesh-level results yet; rows fill in when files appear in /mnt/DataBunker/corrections.")
     : st.val === "error" ? "Scan error of this photo in mm." :
+      st.val === "self" ? "How far each point of the mesh moved vs the same model's mesh from the clean photo (mm), no scan involved." :
       st.scope === "photo" ? "Change in scan error vs the same clean photo, mm. Red is worse." :
       "Average change over every test photo where all models made a mesh, mm.";
   const d = st.val === "error" ? 2 : (st.scope === "photo" ? 2 : 3);
@@ -294,14 +310,47 @@ function drawTable() {
   $("table").innerHTML = h + "</tbody>";
   for (const td of $("table").querySelectorAll("td.cell")) td.onclick = () => select(td.dataset.c);
 }
-function select(c) { st.c = c; showPhotos(); drawTable(); show3d(); }
+function select(c) { st.c = c; showPhotos(); drawTable(); show3d(); regionsUpdate(); }
 let tableReq = 0;
 async function refresh() {
   showPhotos();
   const id = ++tableReq;
   const j = await (await fetch("/api/results?" + q({ s: st.s, e: st.e, v: st.v, env: st.env }))).json();
   if (id !== tableReq) return;
-  st.results = j; drawTable(); show3d();
+  st.results = j; drawTable(); show3d(); regionsUpdate();
+}
+
+// ---------------------------------------------------------------- regions: overlay on the photo + table on the right
+const RCOL = { forehead: "#f39c34", nose: "#e8534a", mouth: "#b46ee0", cheeks: "#4cc38a", eyes: "#4f8df5" };
+$("reglegend").innerHTML = Object.entries(RCOL).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("");
+let regReq = 0;
+async function regionsUpdate() {
+  const on = $("regions").checked;
+  document.body.classList.toggle("reg", on); $("stage").classList.toggle("reg", on);
+  setTimeout(() => { main.resize(); main.frame(); }, 30);
+  if (!on) return;
+  const id = ++regReq, args = q({ s: st.s, e: st.e, v: st.v, c: st.c });
+  const [ov, tb] = await Promise.all([fetch("/api/regions?" + args).then(r => r.json()), fetch("/api/region_table?" + args).then(r => r.json())]);
+  if (id !== regReq) return;
+  const cv = $("overlay"); cv.width = ov.width; cv.height = ov.height; const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  for (const [name, pts] of Object.entries(ov.regions)) { g.fillStyle = RCOL[name]; g.globalAlpha = .55;
+    for (const [x, y] of pts) g.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  const ms = st.models.filter(m => m !== "gt"), bench = st.scope === "bench";
+  $("rp-title").textContent = `Regions, ${st.c}${bench ? ", all test photos" : ", this photo"}`;
+  $("rp-note").textContent = (tb.region_scores ? "" : "Region scores still running on Kaggle; only the own-clean column is filled. ") +
+    "Whole-face: change vs the clean photo against the scan, benchmark alignment. Region-wise: the same after aligning the region alone (shape only). Own clean: movement vs the model's clean mesh. mm.";
+  const by = {}; for (const r of tb.rows) (by[r.region] ??= {})[r.model] = r;
+  const f = (v) => v == null ? '<span class="muted">·</span>' : (v > 0 ? "+" : "") + v.toFixed(2);
+  let h = `<thead><tr><th></th>${ms.map(m => `<th colspan="3">${st.opts.names[m]}</th>`).join("")}</tr>` +
+          `<tr><th></th>${ms.map(() => "<th>whole-face</th><th>region-wise</th><th>own clean</th>").join("")}</tr></thead><tbody>`;
+  for (const reg of Object.keys(RCOL)) {
+    h += `<tr><td class="name"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${RCOL[reg]};margin-right:5px"></i>${reg}</td>`;
+    for (const m of ms) { const r = (by[reg] || {})[m] || {};
+      const a = bench ? r.g_bench : r.g_delta, b = bench ? r.r_bench : r.r_delta, c = bench ? r.s_bench : r.s;
+      h += `<td style="${shade(a, 0.6)}">${f(a)}</td><td style="${shade(b, 0.6)}">${f(b)}</td><td style="${shade(c, 2)}">${c == null ? '<span class="muted">·</span>' : c.toFixed(2)}</td>`; }
+    h += "</tr>";
+  }
+  $("rp-table").innerHTML = h + "</tbody>";
 }
 
 // ---------------------------------------------------------------- controls
@@ -314,12 +363,13 @@ async function init() {
   $("modelboxes").innerHTML = st.opts.models.map(m => `<label><input type="checkbox" data-m="${m}" checked> ${st.opts.names[m]}</label>`).join("");
   seg("env", v => { st.env = v; document.body.classList.toggle("app", v === "3"); if (v !== "3") refresh(); });
   seg("subj", v => { st.s = +v; geoCache.clear(); refresh(); });
-  seg("tscope", v => { st.scope = v; drawTable(); });
+  seg("tscope", v => { st.scope = v; drawTable(); regionsUpdate(); });
   seg("tval", v => { st.val = v; drawTable(); });
   $("expr").onchange = () => { st.e = +$("expr").value; refresh(); };
   for (const cb of $("modelboxes").querySelectorAll("input")) cb.onchange = () => {
     st.models = st.opts.models.filter(m => $("modelboxes").querySelector(`[data-m=${m}]`).checked); drawTable(); show3d(); };
   $("withclean").onchange = show3d;
+  $("regions").onchange = regionsUpdate;
   refresh();
 }
 init().catch(e => { $("ptext").textContent = "Error: " + e; });

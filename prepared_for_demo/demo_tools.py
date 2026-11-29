@@ -138,6 +138,7 @@ def prediction_item(model, condition, image_id, protocol="posed", colour="error"
         d = d[used]
     col = heat(d, vmax) if colour == "error" else None
     return {"vertices": va, "faces": f, "colors": col, "photo": c.image(),
+            "error_coloured": colour == "error", "vmax": vmax,
             "title": title or f"{NAMES.get(model, model)} · {condition}",
             "subtitle": f"scan error {dist.mean():.2f} mm (mean)", "mean_mm": float(dist.mean())}
 
@@ -190,7 +191,18 @@ def save_png(path, image, max_side=512):
     im.save(path)
 
 
-def show(items, title="TrueFace3D", name=None, columns=None, legend="", open_browser=None, reference=None):
+def colorbar(vmax=5.0, cmap="turbo", label="scan error (mm)", n=5):
+    """A vertical colour bar for the viewer, matching heat(): stops bottom (0) to top (vmax)."""
+    import matplotlib
+    cm = matplotlib.colormaps[cmap]
+    stops = ["#%02x%02x%02x" % tuple(int(255 * c) for c in cm(x)[:3]) for x in np.linspace(0, 1, 11)]
+    ticks = [f"{v:g}" for v in np.linspace(0, vmax, n)]
+    ticks[-1] = f"≥{ticks[-1]}"
+    return {"stops": stops, "ticks": ticks, "label": label}
+
+
+def show(items, title="TrueFace3D", name=None, columns=None, legend="", open_browser=None, reference=None,
+         bar=None):
     """Export the items and open them side by side in the browser viewer. Returns the URL.
 
     Each item may carry "photo" (the input image it came from): it is shown under that mesh's label.
@@ -200,6 +212,10 @@ def show(items, title="TrueFace3D", name=None, columns=None, legend="", open_bro
     out = DATA / name
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"title": title, "legend": legend, "columns": columns or min(len(items), 4), "items": [], "reference": []}
+    if bar is None and any(it.get("error_coloured") for it in items):
+        bar = colorbar(max(it.get("vmax", 5.0) for it in items if it.get("error_coloured")))
+    if bar:
+        manifest["colorbar"] = bar
     if reference is None and items and items[0].get("photo") is not None:
         reference = [("original photo (clean)", items[0]["photo"])]
     for k, (caption, image) in enumerate(reference or []):

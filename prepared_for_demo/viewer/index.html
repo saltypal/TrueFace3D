@@ -25,6 +25,13 @@
   #ref h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
   #ref figure { margin: 0 0 12px; } #ref img { width: 100%; border-radius: 6px; display: block; }
   #ref figcaption { font-size: 12px; color: var(--text); margin-top: 4px; }
+  #cbar { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); z-index: 2; display: none;
+          background: rgba(31,34,41,.9); padding: 10px 12px; border-radius: 8px; text-align: center; }
+  #cbar .t { font-size: 12px; color: var(--muted); margin-bottom: 6px; max-width: 90px; }
+  #cbar .row { display: flex; gap: 6px; }
+  #cbar .grad { width: 18px; height: 260px; border-radius: 4px; }
+  #cbar .ticks { height: 260px; display: flex; flex-direction: column; justify-content: space-between;
+                 font-size: 12px; text-align: left; }
   .label img { display: block; width: 84px; margin: 4px auto 0; border-radius: 4px; image-rendering: auto; }
 </style>
 </head>
@@ -40,6 +47,7 @@
 <div id="ref"><h2>ORIGINAL (reference)</h2><div id="refimgs"></div></div>
 <div id="labels"></div>
 <div id="legend"></div>
+<div id="cbar"><div class="t" id="cbar_t"></div><div class="row"><div class="grad" id="cbar_g"></div><div class="ticks" id="cbar_k"></div></div></div>
 <div id="err"></div>
 <script type="importmap">
 { "imports": {
@@ -96,6 +104,12 @@ async function main() {
   document.title = man.title || document.title;
   document.getElementById("legend").innerHTML = man.legend || "";
   const base = new URL(manifestUrl, location.href);
+  if (man.colorbar) {
+    const cb = man.colorbar; document.getElementById("cbar").style.display = "block";
+    document.getElementById("cbar_t").textContent = cb.label || "";
+    document.getElementById("cbar_g").style.background = `linear-gradient(to top, ${cb.stops.join(", ")})`;
+    document.getElementById("cbar_k").innerHTML = cb.ticks.slice().reverse().map(t => `<span>${t}</span>`).join("");
+  }
   if ((man.reference || []).length) {
     const ref = document.getElementById("ref"); ref.style.display = "block"; refWidth = 230;
     document.getElementById("legend").style.left = "242px";

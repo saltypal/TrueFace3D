@@ -126,14 +126,18 @@ def _score_one(args):
     return [score_record(ds, Path(fits_root), rec, which) for which in protocols]
 
 
-def score_folder(fits_root, out_csv=None, protocols=("posed", "neutral"), workers=None, progress_every=200):
-    """Score every record.json under fits_root/<model>/<condition>/<image_id>/ in parallel processes."""
+def score_folder(fits_root, out_csv=None, protocols=("posed", "neutral"), workers=None, progress_every=200,
+                 subjects=None, models=None):
+    """Score every record.json under fits_root/<model>/<condition>/<image_id>/ in parallel processes
+    (optionally only some subjects / models)."""
     import os
     from concurrent.futures import ProcessPoolExecutor
     import pandas as pd
     ds = FaceScapeC.find()
     fits_root = Path(fits_root)
-    recs = [json.loads(p.read_text()) for p in sorted(fits_root.glob("*/*/*/record.json"))]
+    recs = [json.loads(p.read_text()) for p in sorted(fits_root.glob("*/*/*/record.json"))
+            if (subjects is None or int(p.parent.name.split("_")[0]) in set(map(int, subjects)))
+            and (models is None or p.parts[-4] in models)]
     jobs = [(str(ds.root), str(fits_root), r, protocols) for r in recs]
     rows = []
     with ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1)) as pool:

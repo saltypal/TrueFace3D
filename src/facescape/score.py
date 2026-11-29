@@ -62,7 +62,7 @@ def prediction(model: str, folder: Path, which: str):
         if which == "posed":
             return z["vertices"], z["faces"], np.load(folder / "fit" / "posed_landmarks.npy"), ""
         return z["neutral_vertices"], z["faces"], np.load(folder / "fit" / "neutral_landmarks.npy"), ""
-    if model == "deca" and which == "posed":
+    if model in ("deca", "smirk") and which == "posed":
         v, f = _obj(folder / "native" / "posed.obj")
         nv, nf = _obj(folder / "neutral.obj")      # landmarks68 live on the neutral mesh
         return v, f, transfer_landmarks(nv, nf, np.load(folder / "native" / "landmarks68.npy")[IBUG7], v), ""

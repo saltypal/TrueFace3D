@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PIXEL = ROOT / "third_party" / "Pixel3DMM"
 MICA = PIXEL / "src/pixel3dmm/preprocessing/MICA"
 DECA = ROOT / "third_party" / "DECA"
+SMIRK = ROOT / "third_party" / "smirk"     # Retsinas et al. CVPR 2024, MIT code; FLAME assets licensed, never in git
+HRN = ROOT / "third_party" / "HRN"         # Lei et al. CVPR 2023, BFM topology; assets licensed, never in git
 SCRFD = ROOT / "checkpoints/insightface/models/antelopev2/scrfd_10g_bnkps.onnx"
 RUNTIME = ROOT / "checkpoints/comparator_runtime"
 # EMOCA v2 (Danecek et al. 2022), EMOCA_v2_lr_mse_20 detail checkpoint; licensed, never in git.
@@ -39,6 +41,27 @@ SPECS = {
         ("torch", "cv2", "onnxruntime", "skimage.transform", "chumpy", "loguru"),
         "cpu",
     ),
+    "smirk": (
+        SMIRK, "c7de404c4389f073906a6db1adabf62efcea3f35",
+        (SMIRK / "pretrained_models/SMIRK_em1.pt", SMIRK / "assets/FLAME2020/generic_model.pkl",
+         SMIRK / "assets/landmark_embedding.npy", SMIRK / "assets/face_landmarker.task",
+         SMIRK / "assets/l_eyelid.npy", SMIRK / "assets/r_eyelid.npy",
+         SMIRK / "assets/mediapipe_landmark_embedding/mediapipe_landmark_embedding.npz"),
+        ("torch", "timm", "cv2", "mediapipe", "skimage.transform", "chumpy"),
+        "cpu",
+    ),
+    "hrn": (
+        HRN, "58833698fd199fc08574a3cb9a8d8959fc58c213",
+        (HRN / "assets/pretrained_models/hrn_v1.1/epoch_10.pth",
+         HRN / "assets/pretrained_models/large_base_net.pth",
+         HRN / "assets/pretrained_models/de-retouching.pth",
+         HRN / "assets/pretrained_models/retinaface_resnet50_2020-07-20_old_torch.pth",
+         HRN / "assets/pretrained_models/segment_face.pb",
+         HRN / "assets/3dmm_assets/BFM/BFM_model_front.mat",
+         HRN / "assets/3dmm_assets/BFM/similarity_Lm3D_all.mat"),
+        ("torch", "cv2", "tensorflow", "face_alignment", "nvdiffrast.torch", "kornia", "scipy.io"),
+        "cuda",
+    ),
     "pixel3dmm": (
         PIXEL, "fcd1fa973c7715b02a8948dfc679dff53cf85924",
         (PIXEL / "pretrained_weights/uv.ckpt", PIXEL / "pretrained_weights/normals.ckpt",
@@ -57,7 +80,7 @@ SPECS = {
 
 
 def requested_device(model_id):
-    if model_id == "pixel3dmm":
+    if model_id in ("pixel3dmm", "hrn"):
         return "cuda"
     device = os.environ.get("TRUEFACE3D_COMPARATOR_DEVICE", "cpu")
     if device not in {"cpu", "cuda"}:

@@ -16,7 +16,7 @@ from pathlib import Path
 from ..facescape import constants as C
 from ..facescape.dataset import FaceScapeC
 
-MODELS_ON_KAGGLE = ("vits", "vitb", "deca", "emoca", "mica")   # SMIRK, HRN: adapters pending
+MODELS_ON_KAGGLE = ("vits", "vitb", "deca", "emoca", "mica", "smirk", "hrn")
 
 
 def benchmark_cases(ds: FaceScapeC, subjects=None, expressions=None, views=None, conditions=None, split="test"):
@@ -52,7 +52,7 @@ def _files(folder: Path) -> dict:
     return {str(p.relative_to(folder)): p.stat().st_size for p in sorted(folder.rglob("*")) if p.is_file()}
 
 
-BATCH_MODELS = ("deca", "emoca", "mica")   # one worker process per job: the model loads once
+BATCH_MODELS = ("deca", "emoca", "mica", "smirk", "hrn")   # one worker process per job: the model loads once
 
 
 def _run_batch_job(job, ds_root, deadline, gpu, log):
@@ -130,7 +130,7 @@ def run_job(job):
         with log.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({k: v for k, v in record.items() if k != "files"}, default=str) + "\n")
         print(f"[fit] {job['model']} {cond} {image_id} {record['fit_status']} "
-              f"{record.get('wall_seconds', 0):.0f}s {record.get('message', '')[:120]}", flush=True)
+              f"{record.get('wall_seconds', 0):.0f}s {(record.get('message') or '')[:120]}", flush=True)
 
 
 def read_records(out) -> list[dict]:

@@ -136,6 +136,8 @@ ASSETS = {
     "mica": ("Pixel3DMM/src/pixel3dmm/preprocessing/MICA",
              ("data/pretrained/mica.tar", "data/FLAME2020/generic_model.pkl",
               "data/FLAME2020/landmark_embedding.npy")),
+    "smirk": ("smirk", ()),     # asset list lives in geometry.baselines.SPECS
+    "hrn": ("HRN", ()),
 }
 
 
@@ -154,7 +156,7 @@ def _asset_hashes(model_id):
         except (OSError, subprocess.CalledProcessError):
             pass
     paths = {name: root / name for name in members}
-    if model_id in {"deca", "emoca", "mica", "pixel3dmm"}:
+    if model_id in {"deca", "emoca", "mica", "pixel3dmm", "smirk", "hrn"}:
         from .geometry.baselines import SPECS
         paths.update({(str(path.relative_to(PROJECT)) if path.is_relative_to(PROJECT) else str(path)): path
                       for path in SPECS[model_id][2]})
@@ -197,7 +199,7 @@ def model_specs(model_ids=MODEL_IDS):
         else:
             argv = ()
             runtime, device, precision = "windows-comparator", "cpu", "fp32"
-            if model_id in {"deca", "emoca", "mica"}:
+            if model_id in {"deca", "emoca", "mica", "smirk"}:
                 device = os.getenv("TRUEFACE3D_COMPARATOR_DEVICE", device)
                 runtime += "-" + device
             elif os.getenv("TRUEFACE3D_PIXEL3DMM_WSL_DISTRO"):

@@ -383,6 +383,119 @@ def fit_mica(image_path, run_dir, metadata):
                         mesh_vertices=len(vertices), mesh_faces=len(faces), camera=None)
 
 
+def _smirk_modules():
+    """Import SMIRK's src/ as the package "smirk_src" (its own name, src, would shadow this project's)."""
+    import types
+    from .baselines import SMIRK
+    if "smirk_src" not in sys.modules:
+        package = types.ModuleType("smirk_src")
+        package.__path__ = [str(SMIRK / "src")]
+        sys.modules["smirk_src"] = package
+    encoder = importlib.import_module("smirk_src.smirk_encoder")
+    before = set(vars(np))
+    # SMIRK's FLAME.py assigns NumPy 1 aliases at import (np.float = np.float_, np.complex = np.complex_, ...).
+    vars(np).update({k: v for k, v in {"float_": np.float64, "complex_": np.complex128, "unicode_": np.str_}.items()
+                     if k not in vars(np)})
+    try:
+        flame = importlib.import_module("smirk_src.FLAME.FLAME")
+    finally:
+        for name in set(vars(np)) - before:
+            del vars(np)[name]
+    return encoder, flame
+
+
+@contextlib.contextmanager
+def _cwd(path):
+    import os
+    previous = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
+
+def fit_smirk(image_path, run_dir, metadata):
+    """SMIRK (Retsinas et al. 2024) as in its demo.py: MediaPipe landmarks -> 1.4x crop -> 224 RGB -> encoder
+    -> FLAME (300 shape, 50 expression, jaw, eyelids). Neutral mesh = shape only."""
+    import cv2
+    import torch
+    from skimage.transform import estimate_transform, warp
+    from .baselines import SMIRK
+
+    native = run_dir / "native"
+    device = torch.device(requested_device("smirk"))
+    basis = SMIRK / "assets/FLAME2020/generic_model.pkl"
+    embedding = SMIRK / "assets/landmark_embedding.npy"
+    with stage("checkpoint_load"):
+        key = ("smirk", str(device))
+        if key not in _MODELS:
+            import mediapipe as mp
+            from mediapipe.tasks import python as mp_python
+            from mediapipe.tasks.python import vision
+            encoder_module, flame_module = _smirk_modules()
+            original = encoder_module.create_backbone
+            # The checkpoint holds every backbone weight; never fetch ImageNet weights from the internet.
+            encoder_module.create_backbone = lambda name, pretrained=True: original(name, pretrained=False)
+            try:
+                encoder = encoder_module.SmirkEncoder().eval()
+            finally:
+                encoder_module.create_backbone = original
+            checkpoint = torch.load(SMIRK / "pretrained_models/SMIRK_em1.pt", map_location="cpu", weights_only=True)
+            encoder.load_state_dict({k[len("smirk_encoder."):]: v for k, v in checkpoint.items()
+                                     if k.startswith("smirk_encoder.")}, strict=True)
+            del checkpoint
+            load_chumpy()
+            with _cwd(SMIRK):          # SMIRK's FLAME loads eyelid / MediaPipe embeddings from relative paths
+                flame = flame_module.FLAME(flame_model_path=str(basis), flame_lmk_embedding_path=str(embedding)).eval()
+            options = vision.FaceLandmarkerOptions(
+                base_options=mp_python.BaseOptions(model_asset_path=str(SMIRK / "assets/face_landmarker.task")),
+                output_face_blendshapes=True, output_facial_transformation_matrixes=True, num_faces=1,
+                min_face_detection_confidence=0.1, min_face_presence_confidence=0.1)
+            detector = vision.FaceLandmarker.create_from_options(options)
+            _MODELS[key] = (encoder.to(device), flame.to(device), detector, mp)
+        encoder, flame, detector, mp = _MODELS[key]
+    with stage("preprocess"):
+        bgr = read_bgr(image_path)
+        result = detector.detect(mp.Image(image_format=mp.ImageFormat.SRGB,
+                                          data=np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))))
+        if not result.face_landmarks:
+            raise ValueError("MediaPipe found no face")
+        h, w = bgr.shape[:2]
+        kpt = np.array([[p.x * w, p.y * h] for p in result.face_landmarks[0]])
+        left, right, top, bottom = kpt[:, 0].min(), kpt[:, 0].max(), kpt[:, 1].min(), kpt[:, 1].max()
+        size = int((right - left + bottom - top) / 2 * 1.4)
+        cx, cy = right - (right - left) / 2.0, bottom - (bottom - top) / 2.0
+        src = np.array([[cx - size / 2, cy - size / 2], [cx - size / 2, cy + size / 2], [cx + size / 2, cy - size / 2]])
+        tform = estimate_transform("similarity", src, np.array([[0, 0], [0, 223], [223, 0]]))
+        crop = warp(bgr, tform.inverse, output_shape=(224, 224), preserve_range=True).astype(np.uint8)
+        cv2.imwrite(str(native / "crop.png"), crop)
+        tensor = torch.tensor(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)).permute(2, 0, 1)[None].float() / 255.0
+        metadata.update(detector="MediaPipe FaceLandmarker (SMIRK demo settings)", input_size=[224, 224],
+                        native_detector_parity=True)
+    with timed_forward(device, metadata):
+        output = encoder(tensor.to(device))
+        posed = flame.forward(output)
+        neutral = flame.forward({"shape_params": output["shape_params"],
+                                 "expression_params": torch.zeros_like(output["expression_params"]),
+                                 "jaw_params": torch.zeros_like(output["jaw_params"]),
+                                 "pose_params": torch.zeros_like(output["pose_params"])})
+    with stage("export"):
+        vertices, faces, points, provenance = _flame_outputs(
+            flame, neutral["vertices"], neutral["landmarks_fan_3d"], basis, embedding, native)
+        np.savez_compressed(native / "native_fit.npz", **{k: v[0].cpu().numpy() for k, v in output.items()},
+                            image_to_crop=tform.params, mediapipe_landmarks=kpt, camera_model="scaled_orthographic")
+        write_obj(native / "posed.obj", posed["vertices"][0].cpu().numpy(), faces)
+        export_neutral(run_dir, vertices, faces, points[list(NOW_INDICES)])
+        metadata.update(provenance, mesh_unit_to_mm=1000.0, mesh_units="m",
+                        mesh_vertices=len(vertices), mesh_faces=len(faces),
+                        camera="scaled orthographic in aligned crop coordinates")
+
+
+def fit_hrn(image_path, run_dir, metadata):
+    raise NotImplementedError("HRN adapter not written yet")
+
+
 def fit_one(model_id, image, run_dir, *, batch=False):
     """Fit one image into run_dir and write baseline_result.json (models stay cached in batch mode)."""
     started = perf_counter()
@@ -408,7 +521,7 @@ def fit_one(model_id, image, run_dir, *, batch=False):
             from .baseline_pixel3dmm import fit_pixel3dmm
             fit_pixel3dmm(image, run_dir, result)
         else:
-            function = {"deca": fit_deca, "mica": fit_mica,
+            function = {"deca": fit_deca, "mica": fit_mica, "smirk": fit_smirk, "hrn": fit_hrn,
                         "emoca": lambda *a: fit_deca(*a, variant="emoca")}[model_id]
             result.update(fit_device=requested_device(model_id), detector_device="cpu")
             function(image, run_dir, result)

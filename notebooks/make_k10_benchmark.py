@@ -161,7 +161,7 @@ for j, cond in enumerate(pick):
     ax[0, j].set_title(cond); [a.axis("off") for a in ax[:, j]]
 plt.tight_layout(); plt.savefig(OUT / "preview_344.png", dpi=90); plt.show()'''),
         md("## 9. Zip every output (fit bundles, records, quality, logs)"),
-        code(zip_cell(out, exclude=("*.whl", "__pycache__"), move=model.startswith("vit"))),
+        code(zip_cell(out, exclude=("*.whl", "__pycache__"), move=model.startswith("vit") or "hrn" in models)),
     ]
 
 

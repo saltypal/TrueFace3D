@@ -25,7 +25,9 @@ TEMPLATE = r'''
 import os, sys, time, json, zipfile, hashlib, subprocess
 from pathlib import Path
 os.environ.update(OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
-CFG = __CFG__
+CFG = json.loads(r"""__CFG__""")
+if CFG.get("regions"):
+    os.environ["TRUEFACE3D_REGIONS"] = "1"   # adds REALY-style region columns (src/facescape/regions.py)
 T0 = time.time()
 subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", "facescape-c",
                 "https://github.com/saltypal/TrueFace3D.git", "/tmp/TrueFace3D"], check=True)
@@ -60,7 +62,7 @@ for p in Path("/kaggle/input").rglob("*.zip"):
 # archives Kaggle unpacked itself: link the shard's fit folders
 for fits in Path("/kaggle/input").glob("**/fits"):
     run = fits.parent.name
-    if run + ".zip" not in CFG["zips"] or run in roots:
+    if (run + ".zip" not in CFG["zips"] and run not in CFG.get("runs", [])) or run in roots:
         continue
     k = 0
     for rec in fits.glob("*/*/*/record.json"):
@@ -126,11 +128,14 @@ def main():
     ap.add_argument("--subjects", nargs="*", type=int, default=[])
     ap.add_argument("--kernels", nargs="*", default=[])
     ap.add_argument("--datasets", nargs="*", default=[])
+    ap.add_argument("--runs", nargs="*", default=[], help="run folder names to accept when Kaggle unpacked a zip")
+    ap.add_argument("--regions", action="store_true", help="also score REALY-style face regions")
     ap.add_argument("--push", action="store_true")
     a = ap.parse_args()
     user = USERS[a.account]
     for i in range(a.shards):
-        cfg = {"tag": a.tag, "shard": i, "shards": a.shards, "zips": a.zips, "models": a.models, "subjects": a.subjects}
+        cfg = {"tag": a.tag, "shard": i, "shards": a.shards, "zips": a.zips, "models": a.models, "subjects": a.subjects,
+               "runs": a.runs, "regions": a.regions}
         slug = f"tf3d-k16-score-{a.tag}-s{i}"
         folder = STAGING / slug
         folder.mkdir(parents=True, exist_ok=True)

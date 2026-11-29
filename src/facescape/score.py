@@ -13,6 +13,7 @@ Two views of the same fit:
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -120,10 +121,18 @@ def score_record(ds: FaceScapeC, fits_root: Path, rec: dict, which: str) -> dict
         dist, lmk_err, t = align_and_measure(v, f, lmk, ref_pts, ref_lmk)
     except (FileNotFoundError, KeyError, ValueError) as exc:
         return {**row, "score_status": f"failed: {type(exc).__name__}: {exc}"[:200]}
-    return {**row, "score_status": "success", "note": note, "n_points": len(dist),
-            "mean_mm": float(dist.mean()), "median_mm": float(np.median(dist)), "std_mm": float(dist.std()),
-            "p90_mm": float(np.percentile(dist, 90)), "landmark7_mm": lmk_err,
-            "scale": float(np.cbrt(abs(np.linalg.det(t[:3, :3]))))}
+    out = {**row, "score_status": "success", "note": note, "n_points": len(dist),
+           "mean_mm": float(dist.mean()), "median_mm": float(np.median(dist)), "std_mm": float(dist.std()),
+           "p90_mm": float(np.percentile(dist, 90)), "landmark7_mm": lmk_err,
+           "scale": float(np.cbrt(abs(np.linalg.det(t[:3, :3]))))}
+    if which == "posed" and os.environ.get("TRUEFACE3D_REGIONS") == "1":
+        # REALY-style regions (src/facescape/regions.py): g_<region> = error under the whole-face alignment,
+        # r_<region> = error after re-aligning on that region alone
+        from .regions import aligned_region_errors, region_masks
+        reg = aligned_region_errors(v, f, t, gt, region_masks())
+        out.update({f"g_{k}": x for k, x in reg["global"].items()})
+        out.update({f"r_{k}": x for k, x in reg["regional"].items()})
+    return out
 
 
 def _score_one(args):

@@ -78,7 +78,14 @@ def region_errors(pred_v, pred_f, pred_lmk, gt, face, ref_lmk, masks, icp_points
     then each region's scan points) and 'regional' (REALY-style: start from the global alignment, re-align on the
     region's points alone, then measure). gt: all TU vertices; face: the scored face mask; masks over all vertices."""
     full, _, t = align_and_measure(pred_v, pred_f, pred_lmk, gt[face], ref_lmk)
-    out = {"global": {"all": float(full.mean())}, "regional": {"all": float(full.mean())}}
+    out = aligned_region_errors(pred_v, pred_f, t, gt, masks, icp_points, seed)
+    out["global"]["all"] = out["regional"]["all"] = float(full.mean())
+    return out
+
+
+def aligned_region_errors(pred_v, pred_f, t, gt, masks, icp_points=1000, seed=0):
+    """Region errors given the whole-face alignment t (as returned by align_and_measure)."""
+    out = {"global": {}, "regional": {}}
     base = trimesh.Trimesh(np.asarray(pred_v, np.float64), pred_f, process=False)
     base.apply_transform(t)
     rng = np.random.default_rng(seed)

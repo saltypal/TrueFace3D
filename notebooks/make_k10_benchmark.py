@@ -23,11 +23,11 @@ NAMES = {"vits": "RealDenseFace ViT-S", "vitb": "RealDenseFace ViT-B", "deca": "
          "smirk": "SMIRK", "hrn": "HRN"}
 
 
-def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10", quality=True):
+def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10", quality=True, split="test"):
     models = (models,) if isinstance(models, str) else tuple(models)
     model = models[0]
     out = f"/kaggle/working/{prefix}_{'_'.join(models)}{tag}"
-    n = 3 * 43 * len(expressions) * len(subjects)
+    n = 3 * 43 * len(expressions) * len(subjects) if split == "test" else 7680
     names = " + ".join(NAMES[m] for m in models)
     return [
         md(f"""# {prefix.upper()} - FaceScape-C mesh benchmark: {names}
@@ -47,8 +47,9 @@ print(ENV["nvidia_smi"]); print(json.dumps(ENV["torch"], indent=1))
 (OUT / "environment.json").write_text(json.dumps(ENV, indent=1, default=str))
 assert ENV["torch"].get("available"), "no CUDA device"
 MODELS = {list(models)!r}
-SUBJECTS = {list(subjects)!r}
-EXPRESSIONS = {list(expressions)!r}'''),
+SPLIT = {split!r}
+SUBJECTS = {(list(subjects) if split == "test" else None)!r}
+EXPRESSIONS = {(list(expressions) if split == "test" else None)!r}'''),
         md("## 2. Upstream code, weights and CUDA extensions"),
         code(f'''from src.kaggle import setup
 t = time.time(); REPORT = setup.main(["--skip-appearance"])
@@ -90,12 +91,12 @@ for m in {sorted({x for mm in models for x in NEEDS[mm]})!r}:
 from src.facescape.dataset import FaceScapeC
 from src.kaggle import facescape_jobs as fj
 DS = FaceScapeC.find(); print("[data]", DS.root, flush=True)
-ROWS = fj.benchmark_cases(DS, subjects=SUBJECTS, expressions=EXPRESSIONS)
+ROWS = fj.benchmark_cases(DS, subjects=SUBJECTS, expressions=EXPRESSIONS, split=SPLIT)
 scope = pd.DataFrame(ROWS)
 print(f"[data] {len(ROWS)} images; subjects {sorted(scope.subject.unique())}; "
       f"expressions {sorted(scope.expression.unique())}; views {sorted(scope.view.unique())}; "
       f"conditions {scope.condition.nunique()}", flush=True)
-assert len(ROWS) == 3 * 43 * len(EXPRESSIONS) * len(SUBJECTS), len(ROWS)
+assert len(ROWS) == (3 * 43 * len(EXPRESSIONS) * len(SUBJECTS) if SPLIT == "test" else 7680), len(ROWS)
 scope.to_csv(OUT / "scope.csv", index=False)
 scope.groupby(["subject", "view"]).size().unstack()'''),
         *([] if not quality else [
@@ -184,6 +185,10 @@ def main():
                         cells(("hrn", "smirk"), subjects=(325, 339, 340, 344, 350, 352), prefix="k14", quality=False)))
     written.append(save(REPO / "notebooks" / "kaggle" / "K15_hrn.ipynb",
                         cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k15", quality=False)))
+    # K17: SMIRK on the training split (32 subjects x 20 expressions x 3 views, clean + 3 sampled degradations each =
+    # 7,680 images, the same photos as K12): training data for the FLAME-code prior corrector.
+    written.append(save(REPO / "notebooks" / "kaggle" / "K17_smirk_train.ipynb",
+                        cells("smirk", prefix="k17", quality=False, split="train")))
     for p in written:
         print(p)
 

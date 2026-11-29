@@ -19,15 +19,17 @@ from ..facescape.dataset import FaceScapeC
 MODELS_ON_KAGGLE = ("vits", "vitb", "deca", "emoca", "mica")   # SMIRK, HRN: adapters pending
 
 
-def benchmark_cases(ds: FaceScapeC, subjects=None, expressions=None, views=None, conditions=None):
-    """Clean + degraded rows of the test grid: test subjects x test expressions x 3 views x 43 conditions."""
-    subjects = set(int(s) for s in (subjects or [r["subject"] for r in ds.subjects if r["split"] == "test"]))
-    expressions = set(int(e) for e in (expressions or C.TEST_EXPRESSIONS))
+def benchmark_cases(ds: FaceScapeC, subjects=None, expressions=None, views=None, conditions=None, split="test"):
+    """Clean + degraded rows of one split. Default: the test grid (test subjects x test expressions x 3 views x
+    43 conditions). split="train": every training photo (all 20 expressions) and its sampled degradations."""
+    subjects = set(int(s) for s in (subjects or [r["subject"] for r in ds.subjects if r["split"] == split]))
+    expressions = set(int(e) for e in (expressions or (C.TEST_EXPRESSIONS if split == "test" else
+                                                       {r["expression"] for r in ds.clean_rows})))
     views = set(views or C.VIEWS)
     rows = []
     for r in ds.clean_rows + ds.degraded_rows:
         if (int(r["subject"]) in subjects and int(r["expression"]) in expressions and r["view"] in views
-                and r["split"] == "test" and (conditions is None or r["condition"] in conditions)):
+                and r["split"] == split and (conditions is None or r["condition"] in conditions)):
             rows.append(r)
     return rows
 

@@ -27,6 +27,8 @@ def collect(name: str = "scores.csv", local=LOCAL, kaggle=KAGGLE) -> pd.DataFram
     """Every <name> found: local run folders, Kaggle output folders and inside Kaggle result zips."""
     frames = []
     for p in sorted(Path(local).glob(f"*/{name}")):
+        if p.parent.name.startswith("train_"):      # training-split fits feed the corrector, never the benchmark
+            continue
         frames.append(pd.read_csv(p).assign(source=f"local:{p.parent.name}"))
     for p in sorted(Path(kaggle).glob(f"*/*/{name}")):
         frames.append(pd.read_csv(p).assign(source=f"kaggle:{p.parent.parent.name}"))

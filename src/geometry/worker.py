@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -25,6 +26,29 @@ def array(value):
     return value.cpu().numpy()
 
 
+LEAN_DROP = ("network_input", "crop_rgb", "uv_correspondence", "uv_relative_depth", "uv_coord_log_variance",
+             "uv_depth_log_variance")
+
+
+def lean_priors(capture):
+    """Priors for corrector training (~1 MB instead of ~9 MB): every per-vertex prior and box at full precision;
+    the raw 512x512 UV maps 2x2-averaged to 256x256 float16; crop input and derived UV maps dropped (the crop is
+    recomputable from the image and crop_bbox)."""
+    out = {}
+    for key, value in capture.items():
+        if key in LEAN_DROP:
+            continue
+        if key.startswith("raw_uv_"):
+            v = np.asarray(value, np.float32)
+            h, w = v.shape[-2:]
+            v = v.reshape(*v.shape[:-2], h // 2, 2, w // 2, 2).mean(axis=(-3, -1))
+            out[key + "_256"] = v.astype(np.float16)
+            continue
+        out[key] = value
+    out["lean"] = np.asarray(True)
+    return out
+
+
 def main():
     upstream = Path.cwd()
     sys.path.insert(0, str(upstream))
@@ -34,6 +58,13 @@ def main():
     i = sys.argv.index("--precision")
     precision = sys.argv[i + 1]
     del sys.argv[i:i + 2]
+    # --priors-batch list.json ([[image, out_dir], ...]): load the inferencer once and save priors.npz for every
+    # image through the same capture hooks as a full fit, skipping the FLAME solver (corrector training data).
+    priors_batch = None
+    if "--priors-batch" in sys.argv:
+        i = sys.argv.index("--priors-batch")
+        priors_batch = json.loads(Path(sys.argv[i + 1]).read_text(encoding="utf-8"))
+        del sys.argv[i:i + 2]
 
     import torch
     import fit_single_image as native
@@ -148,7 +179,7 @@ def main():
         capture["uv_relative_depth"] = capture["raw_uv_depth"][0, 0] / self.scale_depth
         for name in ("coord", "depth"):
             capture[f"uv_{name}_log_variance"] = capture[f"raw_uv_{name}_log_var"][0, 0].clip(-8, 3)
-        np.savez_compressed(output / "priors.npz", **capture)
+        np.savez_compressed(output / "priors.npz", **(lean_priors(capture) if priors_batch is not None else capture))
         return result
 
     def decode(self, result):
@@ -199,6 +230,37 @@ def main():
     native.GNFlameOptimizer._build_config_camera = build_camera
     native.GNFlameOptimizer._evaluate_energy = evaluate_energy
     native.save_flame_npz = save_fit
+    if priors_batch is not None:
+        import cv2
+        args = native.parse_args()
+        flame = native.FLAMEConfig(flame_model_path=args.flame_model, flame_assets_path=args.flame_assets,
+                                   num_expressions=int(args.num_expressions))
+        started = time.perf_counter()
+        inferencer = native.RealDenseFaceInferencer(
+            native.RealDenseFaceInferenceConfig(model_config_path=args.model_config,
+                                                model_weights_path=args.model_weights, flame=flame,
+                                                device=args.device, compile_model=not args.no_compile),
+            native.FaceBoxConfig(model_weights_path=args.facebox_weights, device=args.device))
+        load_seconds = time.perf_counter() - started
+        for k, (image_path, out_dir) in enumerate(priors_batch):
+            output = Path(out_dir)
+            output.mkdir(parents=True, exist_ok=True)
+            capture.clear(); timings.clear()
+            record = {"input": str(image_path), "model_config": args.model_config, "precision": precision,
+                      "device": args.device, "mode": "priors_only", "batch_index": k,
+                      "model_load_seconds": load_seconds if k == 0 else 0.0}
+            try:
+                rgb = cv2.cvtColor(cv2.imread(str(image_path)), cv2.COLOR_BGR2RGB)
+                inferencer.infer_image(rgb, face_bbox=None)
+                record["status"] = "success" if (output / "priors.npz").is_file() else "failed"
+            except Exception as exc:  # noqa: BLE001 - one bad image never stops the batch
+                record.update(status="failed", message=f"{type(exc).__name__}: {exc}"[:500])
+            record["seconds"] = {name: values for name, values in timings.items()}
+            (output / "priors_record.json").write_text(json.dumps(record, indent=1, default=str), encoding="utf-8")
+            print(f"[priors] {k + 1}/{len(priors_batch)} {record['status']} {image_path}", flush=True)
+        (Path(priors_batch[0][1]).parent / f"priors_runtime_{os.getpid()}.json").write_text(
+            json.dumps(runtime, indent=1, default=str), encoding="utf-8") if priors_batch else None
+        return
     try:
         native.main()
     finally:

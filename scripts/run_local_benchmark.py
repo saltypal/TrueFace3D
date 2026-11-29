@@ -24,6 +24,7 @@ def main(argv=None):
     ap.add_argument("--out", type=Path, default=Path("/mnt/DataBunker/benchmark_local/k10"))
     ap.add_argument("--expressions", nargs="+", type=int, default=None)
     ap.add_argument("--subjects", nargs="+", type=int, default=None)
+    ap.add_argument("--split", default="test", choices=("test", "train"))
     ap.add_argument("--skip-score", action="store_true")
     a = ap.parse_args(argv)
 
@@ -34,7 +35,7 @@ def main(argv=None):
 
     os.environ.setdefault("TRUEFACE3D_COMPARATOR_DEVICE", "cpu")
     ds = FaceScapeC.find()
-    rows = fj.benchmark_cases(ds, subjects=a.subjects, expressions=a.expressions)
+    rows = fj.benchmark_cases(ds, subjects=a.subjects, expressions=a.expressions, split=a.split)
     a.out.mkdir(parents=True, exist_ok=True)
     print(f"[local] dataset {ds.root}; {len(rows)} images x {a.models}", flush=True)
 

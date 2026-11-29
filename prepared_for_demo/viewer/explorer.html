@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrueFace3D explorer</title>
+<style>
+  :root { --bg:#15171c; --panel:#1f2229; --panel2:#262a33; --text:#e8e8ea; --muted:#9aa0aa; --accent:#6aa9ff;
+          --line:#343a46; --bad:#ff7a6b; --good:#6fd39a; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  body { display:grid; grid-template-rows:auto 1fr; height:100vh; overflow:hidden; }
+  header { background:var(--panel); padding:8px 12px; display:flex; gap:16px; align-items:center; flex-wrap:wrap;
+           border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; }
+  .tabs { display:flex; gap:2px; background:var(--panel2); border-radius:8px; padding:2px; }
+  .tabs button { background:none; color:var(--muted); border:0; padding:5px 12px; border-radius:6px; cursor:pointer; font:inherit; }
+  .tabs button.on { background:var(--accent); color:#0b1020; font-weight:600; }
+  header label { color:var(--muted); display:flex; gap:6px; align-items:center; }
+  select { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
+  main { display:grid; grid-template-columns:300px 1fr; min-height:0; }
+  #left { background:var(--panel); border-right:1px solid var(--line); padding:12px; overflow-y:auto; }
+  #main-photo { width:100%; border-radius:8px; display:block; background:#000; aspect-ratio:1; object-fit:contain; }
+  #main-cap { color:var(--muted); margin:6px 0 10px; }
+  #thumbs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  #thumbs figure { margin:0; cursor:pointer; border:2px solid transparent; border-radius:8px; overflow:hidden; }
+  #thumbs figure.on { border-color:var(--accent); }
+  #thumbs img { width:100%; display:block; aspect-ratio:1; object-fit:cover; }
+  #thumbs figcaption { font-size:11px; text-align:center; color:var(--muted); padding:2px 0; }
+  #cond-grid { display:grid; grid-template-columns:auto repeat(3,1fr); gap:3px; margin-top:12px; font-size:11px; }
+  #cond-grid button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:5px;
+                      padding:3px 0; cursor:pointer; font:inherit; }
+  #cond-grid button.on { background:var(--accent); color:#0b1020; border-color:var(--accent); }
+  #cond-grid .pn { color:var(--muted); align-self:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:110px; }
+  #right { display:grid; grid-template-rows:58% 42%; min-height:0; }
+  #view3d { position:relative; min-height:0; overflow:hidden; }
+  #view3d canvas { display:block; }
+  .label { position:absolute; transform:translate(-50%,0); background:rgba(31,34,41,.88); padding:3px 8px;
+           border-radius:6px; font-size:12px; white-space:nowrap; pointer-events:none; text-align:center; }
+  .label small { display:block; color:var(--muted); font-size:11px; }
+  #status { position:absolute; top:8px; left:10px; color:var(--muted); font-size:12px; }
+  #cbar { position:absolute; right:12px; top:12px; background:rgba(31,34,41,.9); padding:6px 8px; border-radius:6px; font-size:11px; }
+  #cbar .g { width:140px; height:10px; border-radius:3px; margin:3px 0;
+             background:linear-gradient(to right,#30123b,#4686fb,#1be5b5,#a4fc3c,#fbb938,#e4460a,#7a0403); }
+  #cbar .t { display:flex; justify-content:space-between; color:var(--muted); }
+  #tablewrap { overflow:auto; border-top:1px solid var(--line); background:var(--panel); }
+  #tablehead { padding:6px 12px; display:flex; gap:12px; align-items:baseline; position:sticky; top:0; left:0;
+               background:var(--panel); z-index:2; border-bottom:1px solid var(--line); }
+  #tablehead b { font-size:13px; } #tablehead span { color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; }
+  th, td { padding:3px 8px; text-align:right; border-bottom:1px solid #2a2f39; white-space:nowrap; }
+  th { position:sticky; top:33px; background:var(--panel2); color:var(--muted); font-weight:600; z-index:1; }
+  td:first-child, th:first-child, td:nth-child(2), th:nth-child(2) { text-align:left; }
+  tr { cursor:pointer; } tr:hover td { background:#2a303b; } tr.on td { background:#23324d; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>TrueFace3D explorer</h1>
+  <div class="tabs" id="env"><button data-v="1" class="on">1 · Benchmark</button><button data-v="2">2 · Damage + correction</button></div>
+  <div class="tabs" id="subj"></div>
+  <label>expression <select id="expr"></select></label>
+  <label id="modelboxes"></label>
+  <label><input type="checkbox" id="withclean" checked> show clean row</label>
+</header>
+<main>
+  <section id="left">
+    <img id="main-photo" alt="input photo">
+    <div id="main-cap"></div>
+    <div id="thumbs"></div>
+    <div id="cond-grid"></div>
+  </section>
+  <section id="right">
+    <div id="view3d"><div id="status"></div>
+      <div id="cbar">scan error<div class="g"></div><div class="t"><span>0</span><span>2.5</span><span>≥5 mm</span></div></div>
+      <div id="labels"></div></div>
+    <div id="tablewrap"><div id="tablehead"><b id="ttitle"></b><span id="tnote"></span></div><table id="table"></table></div>
+  </section>
+</main>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
+
+const $ = id => document.getElementById(id);
+const st = { env: "1", s: 344, e: 3, v: "front", c: "C07_s3", models: [], opts: null, results: null };
+const q = o => new URLSearchParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]))).toString();
+
+// ---------------------------------------------------------------- 3D
+const box = $("view3d");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio); box.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x15171c);
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 100000);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.1));
+const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(0.4, 0.6, 1); camera.add(key); scene.add(camera);
+const loader = new PLYLoader();
+let meshes = [], labels = [], loadId = 0;
+function resize() { const r = box.getBoundingClientRect(); renderer.setSize(r.width, r.height);
+  camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(box);
+
+function clear3d() {
+  for (const m of meshes) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  meshes = []; labels = []; $("labels").innerHTML = "";
+}
+async function loadMesh(model, cond) {
+  const url = "/api/mesh?" + q({ m: model, s: st.s, e: st.e, v: st.v, c: cond });
+  try { const g = await loader.loadAsync(url); g.computeVertexNormals(); g.computeBoundingBox(); return g; }
+  catch { return null; }
+}
+function row(cond) { return (st.results?.rows || []).find(r => r.condition === cond) || {}; }
+async function show3d() {
+  const id = ++loadId; clear3d();
+  const cols = [["gt", null], ...st.models.map(m => [m, m])];
+  const conds = $("withclean").checked && st.c !== "clean" ? [st.c, "clean"] : [st.c];
+  $("status").textContent = "aligning meshes to the scan (about 6 s per new mesh, then cached)…";
+  const jobs = [];
+  conds.forEach((c, r) => cols.forEach(([m], k) => { if (m !== "gt" || r === 0) jobs.push({ m, c, r, k }); }));
+  const geos = await Promise.all(jobs.map(j => loadMesh(j.m, j.c)));
+  if (id !== loadId) return;
+  let spacing = 1;
+  geos.forEach(g => { if (g) { const s = new THREE.Vector3(); g.boundingBox.getSize(s); spacing = Math.max(spacing, s.x * 1.15, s.y * 0.95); } });
+  const ncol = cols.length;
+  jobs.forEach((j, i) => {
+    const g = geos[i]; const x = (j.k - (ncol - 1) / 2) * spacing, y = -j.r * spacing * 1.3;
+    const r = row(j.c); const name = j.m === "gt" ? "Real scan" : st.opts.names[j.m];
+    let sub = j.m === "gt" ? "ground truth" : (r[j.m] != null ? `${r[j.m].toFixed(2)} mm` : "");
+    if (j.m !== "gt" && j.c !== "clean" && r[j.m + "_delta"] != null) sub += ` (${r[j.m + "_delta"] >= 0 ? "+" : ""}${r[j.m + "_delta"].toFixed(2)})`;
+    if (!g) sub = "no mesh: face not found";
+    if (g) {
+      const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z);
+      const hasC = !!g.getAttribute("color");
+      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: hasC, color: hasC ? 0xffffff : 0xc9b8a8,
+        roughness: 0.75, side: THREE.DoubleSide }));
+      mesh.position.set(x, y, 0); scene.add(mesh); meshes.push(mesh);
+    }
+    const div = document.createElement("div"); div.className = "label";
+    div.innerHTML = `${name} · ${j.c}<small>${sub}</small>`; $("labels").appendChild(div);
+    labels.push({ div, pos: new THREE.Vector3(x, y - spacing * 0.55, 0) });
+  });
+  const b = new THREE.Box3(); meshes.forEach(m => b.expandByObject(m));
+  if (!b.isEmpty()) {
+    const c = new THREE.Vector3(); b.getCenter(c); const s = new THREE.Vector3(); b.getSize(s);
+    const dist = Math.max(s.x / camera.aspect, s.y * 1.2) / (2 * Math.tan(THREE.MathUtils.degToRad(15))) * 1.1;
+    controls.target.copy(c); camera.position.set(c.x, c.y, c.z + dist + s.z); controls.update();
+  }
+  $("status").textContent = "drag: rotate · right-drag: pan · wheel: zoom";
+}
+const tmp = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update(); renderer.render(scene, camera);
+  const r = box.getBoundingClientRect();
+  for (const l of labels) { tmp.copy(l.pos).project(camera);
+    l.div.style.left = `${(tmp.x * 0.5 + 0.5) * r.width}px`; l.div.style.top = `${(-tmp.y * 0.5 + 0.5) * r.height}px`; }
+});
+
+// ---------------------------------------------------------------- photos, picker, table
+function photoUrl(v, c) { return "/api/photo?" + q({ s: st.s, e: st.e, v, c }); }
+function showPhotos() {
+  $("main-photo").src = photoUrl(st.v, st.c);
+  const cn = st.opts.conditions.find(x => x.id === st.c)?.name || "";
+  $("main-cap").textContent = `subject ${st.s} · ${st.opts.expressions[st.e]} · ${st.v} · ${st.c} ${st.c === "clean" ? "" : "(" + cn + ")"}`;
+  $("thumbs").innerHTML = st.opts.views.map(v =>
+    `<figure data-v="${v}" class="${v === st.v ? "on" : ""}"><img src="${photoUrl(v, st.c)}"><figcaption>${v}</figcaption></figure>`).join("");
+  for (const f of $("thumbs").children) f.onclick = () => { st.v = f.dataset.v; refresh(); };
+  const profs = [...new Set(st.opts.conditions.filter(c => c.id !== "clean").map(c => c.id.split("_")[0]))];
+  let h = `<span class="pn">clean</span><button data-c="clean" class="${st.c === "clean" ? "on" : ""}" style="grid-column:span 3">clean photo</button>`;
+  for (const p of profs) {
+    const nm = st.opts.conditions.find(c => c.id.startsWith(p + "_")).name;
+    h += `<span class="pn" title="${nm}">${p} ${nm}</span>` + [1, 2, 3].map(s =>
+      `<button data-c="${p}_s${s}" class="${st.c === p + "_s" + s ? "on" : ""}">s${s}</button>`).join("");
+  }
+  $("cond-grid").innerHTML = h;
+  for (const b of $("cond-grid").querySelectorAll("button")) b.onclick = () => { st.c = b.dataset.c; refresh(false); };
+}
+function fmt(v, d = 2, sign = false) { return v == null ? '<span class="muted">–</span>' : (sign && v >= 0 ? "+" : "") + v.toFixed(d); }
+function heat(v) { if (v == null) return ""; const a = Math.min(Math.abs(v) / 0.6, 1);
+  return v > 0 ? `background:rgba(255,90,70,${0.12 + 0.5 * a})` : `background:rgba(80,200,140,${0.12 + 0.4 * a})`; }
+function drawTable() {
+  const R = st.results; if (!R) return;
+  const ms = st.models;
+  $("ttitle").textContent = `Results · ${R.image} · ${st.env === "1" ? "benchmark (damage)" : "damage + correction"}`;
+  $("tnote").textContent = st.env === "1"
+    ? "error = scan error of this photo (mm); change = vs the same clean photo; benchmark = average change over all test photos. Click a row to show it. " + R.note
+    : (R.corrections ? "corrected = after the corrector; gain = degraded − corrected (positive = better). " :
+       "No corrector has produced mesh-level results yet. When it does (files in /mnt/DataBunker/corrections), they appear here.");
+  let h = "<tr><th>condition</th><th>damage</th>" + ms.map(m => st.env === "1"
+    ? `<th>${st.opts.names[m]} error</th><th>change</th><th>benchmark</th>`
+    : `<th>${st.opts.names[m]} degraded</th><th>corrected</th><th>gain</th>`).join("") + "</tr>";
+  for (const r of R.rows) {
+    h += `<tr data-c="${r.condition}" class="${r.condition === st.c ? "on" : ""}"><td>${r.condition}</td><td>${r.name.replaceAll("_", " ")}</td>`;
+    for (const m of ms) {
+      if (st.env === "1") h += `<td>${fmt(r[m])}</td><td style="${heat(r[m + "_delta"])}">${fmt(r[m + "_delta"], 2, true)}</td><td style="${heat(r[m + "_bench"])}">${fmt(r[m + "_bench"], 3, true)}</td>`;
+      else { const g = r[m] != null && r[m + "_corr"] != null ? r[m] - r[m + "_corr"] : null;
+             h += `<td>${fmt(r[m])}</td><td>${fmt(r[m + "_corr"])}</td><td style="${heat(g == null ? null : -g)}">${fmt(g, 2, true)}</td>`; }
+    }
+    h += "</tr>";
+  }
+  $("table").innerHTML = h;
+  for (const tr of $("table").querySelectorAll("tr[data-c]")) tr.onclick = () => { st.c = tr.dataset.c; refresh(false); };
+}
+let tableReq = 0;
+async function refresh(reloadTable = true) {
+  showPhotos();
+  if (reloadTable || !st.results) {
+    const id = ++tableReq;                       // ignore an older response that arrives after a newer click
+    const r = await fetch("/api/results?" + q({ s: st.s, e: st.e, v: st.v, env: st.env }));
+    const j = await r.json();
+    if (id !== tableReq) return;
+    st.results = j;
+  }
+  drawTable(); show3d();
+}
+
+// ---------------------------------------------------------------- controls
+async function init() {
+  st.opts = await (await fetch("/api/options")).json(); st.models = [...st.opts.models];
+  $("subj").innerHTML = st.opts.subjects.map(s => `<button data-v="${s}" class="${s === st.s ? "on" : ""}">subject ${s}</button>`).join("");
+  $("expr").innerHTML = Object.entries(st.opts.expressions).map(([k, v]) => `<option value="${k}" ${+k === st.e ? "selected" : ""}>${k} · ${v}</option>`).join("");
+  $("modelboxes").innerHTML = st.opts.models.map(m => `<label><input type="checkbox" data-m="${m}" checked> ${st.opts.names[m]}</label>`).join("");
+  for (const t of ["env", "subj"]) for (const b of $(t).children) b.onclick = () => {
+    for (const x of $(t).children) x.classList.toggle("on", x === b);
+    if (t === "env") st.env = b.dataset.v; else st.s = +b.dataset.v; refresh();
+  };
+  $("expr").onchange = () => { st.e = +$("expr").value; refresh(); };
+  for (const cb of $("modelboxes").querySelectorAll("input")) cb.onchange = () => {
+    st.models = st.opts.models.filter(m => $("modelboxes").querySelector(`[data-m=${m}]`).checked); drawTable(); show3d(); };
+  $("withclean").onchange = show3d;
+  resize(); refresh();
+}
+init().catch(e => { $("status").textContent = "error: " + e; });
+</script>
+</body>
+</html>

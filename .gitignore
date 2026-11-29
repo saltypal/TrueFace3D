@@ -59,3 +59,4 @@ prepared_for_demo/demo_images/*
 !prepared_for_demo/demo_images/README.md
 prepared_for_demo/**/*.ipynb
 prepared_for_demo/renders/
+prepared_for_demo/viewer/cache/

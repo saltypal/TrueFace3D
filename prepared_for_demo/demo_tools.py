@@ -130,8 +130,8 @@ def prediction_item(model, condition, image_id, protocol="posed", colour="error"
     # Keep the part of the prediction that lies over the scored face region of the scan (the benchmark ignores
     # scalp, ears and neck, which the scan does not cover); colour each kept vertex by its distance to the scan.
     scan_faces = topology()["faces"]
-    scan = trimesh.Trimesh(gt, scan_faces, process=False)
-    _, d, tri = trimesh.proximity.closest_point(scan, va)
+    from src.fast_closest import closest_point        # exact, same result as trimesh's closest_point, faster
+    _, d, tri = closest_point(gt, scan_faces, va)
     over_face = face_mask()[scan_faces[tri]].all(1) & (d < 15)
     if region == "face":
         va, f, used = face_region(va, f, over_face)

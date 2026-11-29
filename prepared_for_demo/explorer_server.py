@@ -1,0 +1,197 @@
+"""TrueFace3D explorer: browse photos, meshes and results by subject, expression, view, degradation and environment.
+
+    .venv-linux/bin/python prepared_for_demo/explorer_server.py        # then open http://localhost:8766/
+
+Environment 1 (benchmark): each model's mesh for the selected photo and damage, coloured by error vs the real scan,
+plus a table of the error change under every damage. Environment 2 (damage + correction): the same with corrected
+results, read from /mnt/DataBunker/corrections/*.csv (columns model, image_id, condition, mean_mm; model names like
+"deca+corr"); empty until a corrector has produced mesh-level results.
+
+Meshes are computed on demand (aligned exactly like the benchmark scorer) and cached in viewer/cache/. Only the
+publishable subjects 340 and 344 are served.
+"""
+from __future__ import annotations
+
+import http.server
+import io
+import json
+import os
+import sys
+import threading
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent))
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("FACESCAPE_C", "/mnt/DataBunker/facescape_c_full")
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+import demo_tools as d  # noqa: E402
+import results_tools as rt  # noqa: E402
+from src.robustness.profiles import PROFILES  # noqa: E402
+
+PORT = int(os.environ.get("TRUEFACE3D_EXPLORER_PORT", "8766"))
+SHOWABLE = (340, 344)
+EXPRESSIONS = {1: "neutral", 2: "smile", 3: "mouth stretch", 19: "brow raiser"}
+VIEWS = ("front", "left45", "right45")
+CONDITIONS = ["clean"] + [f"{p}_s{s}" for p in PROFILES for s in (1, 2, 3)]
+CACHE = HERE / "viewer" / "cache"
+CORRECTIONS = Path("/mnt/DataBunker/corrections")
+
+
+def _mesh_job(args):
+    """Build one PLY (runs in a worker process). Returns (path, mean_mm or None, error or None)."""
+    model, s, e, v, c, path = args
+    try:
+        if model == "gt":
+            item = d.gt_item(s, e, v, colour="texture")
+            mean = None
+        else:
+            item = d.prediction_item(model, c, f"{s}_{e:02d}_{v}")
+            mean = item["mean_mm"]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        d.write_ply(tmp, item["vertices"], item["faces"], item.get("colors"))
+        tmp.replace(path)
+        if mean is not None:
+            path.with_suffix(".json").write_text(json.dumps({"mean_mm": mean}))
+        return str(path), mean, None
+    except Exception as exc:                       # no fit (face not found) or missing data
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.with_suffix(".missing").write_text(f"{type(exc).__name__}: {exc}")
+        return str(path), None, str(exc)
+
+
+class State:
+    def __init__(self):
+        # "spawn": workers are started from request threads; forking a multi-threaded server can deadlock them
+        import multiprocessing
+        self.pool = ProcessPoolExecutor(int(os.environ.get("TRUEFACE3D_EXPLORER_WORKERS", "3")),
+                                        mp_context=multiprocessing.get_context("spawn"))
+        self.pending = {}
+        self.lock = threading.Lock()
+        self.scores, self.loaded = None, 0
+
+    def mesh(self, model, s, e, v, c):
+        path = CACHE / model / f"{s}_{e:02d}_{v}" / (("gt" if model == "gt" else c) + ".ply")
+        if path.exists():
+            return path, None
+        if path.with_suffix(".missing").exists():
+            return None, path.with_suffix(".missing").read_text()
+        with self.lock:
+            fut = self.pending.get(path)
+            if fut is None:
+                fut = self.pool.submit(_mesh_job, (model, s, e, v, c, path))
+                self.pending[path] = fut
+        _, _, err = fut.result()
+        with self.lock:
+            self.pending.pop(path, None)
+        return (None, err) if err else (path, None)
+
+    def table(self):
+        if self.scores is None or time.time() - self.loaded > 120:      # picks up new Kaggle scores
+            S = rt.load_scores()
+            P = S[S.protocol == "posed"]
+            extra = [pd.read_csv(p) for p in sorted(CORRECTIONS.glob("*.csv"))] if CORRECTIONS.is_dir() else []
+            self.corr = pd.concat(extra, ignore_index=True) if extra else pd.DataFrame(
+                columns=["model", "image_id", "condition", "mean_mm"])
+            C = rt.paired(P)
+            self.bench = C[C.condition != "clean"].groupby(["condition", "model"]).delta_mm.mean().unstack()
+            self.scores, self.loaded = P, time.time()
+        return self.scores
+
+
+STATE = State()
+
+
+def photo_png(s, e, v, c):
+    from PIL import Image
+    img = d.case(s, e, v, c).image()
+    buf = io.BytesIO()
+    im = Image.fromarray(img)
+    im.thumbnail((640, 640))
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def results(s, e, v, env):
+    P = STATE.table()
+    img = f"{s}_{e:02d}_{v}"
+    rows = P[(P.image_id == img) & (P.score_status == "success")].pivot_table(
+        index="condition", columns="model", values="mean_mm")
+    out = []
+    for c in CONDITIONS:
+        row = {"condition": c, "profile": c.split("_")[0], "name": getattr(PROFILES.get(c.split("_")[0]), "name", "clean")}
+        for m in rt.MODELS:
+            mm = rows.at[c, m] if c in rows.index and m in rows.columns else np.nan
+            cl = rows.at["clean", m] if "clean" in rows.index and m in rows.columns else np.nan
+            row[m] = None if np.isnan(mm) else round(float(mm), 3)
+            row[m + "_delta"] = None if np.isnan(mm) or np.isnan(cl) or c == "clean" else round(float(mm - cl), 3)
+            b = STATE.bench.at[c, m] if c in STATE.bench.index and m in STATE.bench.columns else np.nan
+            row[m + "_bench"] = None if np.isnan(b) else round(float(b), 3)
+            if env == "2":
+                k = STATE.corr[(STATE.corr.model == m + "+corr") & (STATE.corr.image_id == img) & (STATE.corr.condition == c)]
+                row[m + "_corr"] = None if k.empty else round(float(k.mean_mm.iloc[0]), 3)
+        out.append(row)
+    have = sorted({m for m in rt.MODELS for r in out if r[m] is not None})
+    return {"image": img, "rows": out, "models_scored": have, "corrections": int(len(STATE.corr)),
+            "note": "" if have == rt.MODELS else "Some models are not scored for this person yet (Kaggle scoring)."}
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=str(HERE / "viewer"), **k)
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, body, ctype, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store" if ctype.startswith("application/json") else "max-age=3600")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        try:
+            if u.path in ("/", "/index"):
+                self.path = "/explorer.html"
+                return super().do_GET()
+            if not u.path.startswith("/api/"):
+                return super().do_GET()
+            if u.path == "/api/options":
+                return self._send(json.dumps({
+                    "subjects": list(SHOWABLE), "expressions": EXPRESSIONS, "views": VIEWS, "models": rt.MODELS,
+                    "names": {m: d.NAMES[m] for m in rt.MODELS},
+                    "conditions": [{"id": c, "name": "clean" if c == "clean" else
+                                    getattr(PROFILES[c.split("_")[0]], "name", c).replace("_", " ")} for c in CONDITIONS],
+                }).encode(), "application/json")
+            s, e = int(q.get("s", 344)), int(q.get("e", 3))
+            v, c = q.get("v", "front"), q.get("c", "clean")
+            if s not in SHOWABLE or v not in VIEWS or c not in CONDITIONS or e not in EXPRESSIONS:
+                return self._send(b'{"error": "not allowed"}', "application/json", 403)
+            if u.path == "/api/photo":
+                return self._send(photo_png(s, e, v, c), "image/png")
+            if u.path == "/api/mesh":
+                path, err = STATE.mesh(q.get("m", "deca"), s, e, v, c)
+                if path is None:
+                    return self._send(json.dumps({"error": err}).encode(), "application/json", 404)
+                return self._send(path.read_bytes(), "application/octet-stream")
+            if u.path == "/api/results":
+                return self._send(json.dumps(results(s, e, v, q.get("env", "1"))).encode(), "application/json")
+            self._send(b'{"error": "unknown"}', "application/json", 404)
+        except Exception as exc:
+            self._send(json.dumps({"error": f"{type(exc).__name__}: {exc}"}).encode(), "application/json", 500)
+
+
+if __name__ == "__main__":
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    print(f"TrueFace3D explorer on http://localhost:{PORT}/", flush=True)
+    srv.serve_forever()

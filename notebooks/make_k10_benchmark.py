@@ -101,7 +101,7 @@ gate_job = [{"kind": "facescape", "model": m, "variant": "clean",
              "items": [[first["image_id"], "clean", first["path"]]], "out": str(GATE_OUT)} for m in MODELS]
 runner.launch("src.kaggle.facescape_jobs:run_job", gate_job, OUT / "logs_gate", gpu_ids=[0], cwd=REPO, report_every=30)
 GATE = fj.read_records(GATE_OUT)
-print("[gate]", [(g["image_id"], g["fit_status"], g.get("wall_seconds"), g.get("message", "")[:300]) for g in GATE], flush=True)
+print("[gate]", [(g["image_id"], g["fit_status"], g.get("wall_seconds"), (g.get("message") or "")[:300]) for g in GATE], flush=True)
 print((OUT / "logs_gate" / "worker_gpu0.log").read_text()[-3000:])
 assert len(GATE) == len(MODELS) and all(g["fit_status"] == "success" for g in GATE), "gate fit failed; see the log above"'''),
         md("## 6. Full run on both GPUs (stops starting new fits after 10.25 h so the zip finishes inside 12 h)"),

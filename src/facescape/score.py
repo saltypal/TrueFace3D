@@ -66,6 +66,9 @@ def prediction(model: str, folder: Path, which: str):
         v, f = _obj(folder / "native" / "posed.obj")
         nv, nf = _obj(folder / "neutral.obj")      # landmarks68 live on the neutral mesh
         return v, f, transfer_landmarks(nv, nf, np.load(folder / "native" / "landmarks68.npy")[IBUG7], v), ""
+    if model == "hrn" and which == "posed":       # BFM topology: landmarks are BFM keypoint vertices
+        v, f = _obj(folder / "native" / "posed.obj")
+        return v, f, np.load(folder / "native" / "posed_landmarks7.npy"), ""
     v, f = _obj(folder / "neutral.obj")
     note = "neutral-only model" if (model == "mica" and which == "posed") else ""
     return v, f, np.load(folder / "neutral_landmarks.npy"), note

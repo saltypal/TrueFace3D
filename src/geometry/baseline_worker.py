@@ -492,8 +492,81 @@ def fit_smirk(image_path, run_dir, metadata):
                         camera="scaled orthographic in aligned crop coordinates")
 
 
+def _hrn_reconstructor():
+    """Build HRN's Reconstructor (models/hrn.py) inside its checkout; CUDA only (nvdiffrast + its detectors)."""
+    import codecs
+    import torch
+    from .baselines import HRN
+    sys.path.insert(0, str(HRN))
+    # HRN's checkpoints load with torch's default weights_only=True. large_base_net.pth also stores numpy
+    # scalars (inspected statically: OrderedDict, tensors, numpy scalar/dtype, codecs.encode only).
+    try:
+        from numpy._core.multiarray import scalar
+    except ImportError:                                        # NumPy 1
+        from numpy.core.multiarray import scalar
+    torch.serialization.add_safe_globals([(scalar, "numpy.core.multiarray.scalar"), np.dtype, codecs.encode,
+                                          *(type(np.dtype(t)) for t in ("float64", "float32", "int64"))])
+    import face_alignment
+    if not hasattr(face_alignment.LandmarksType, "_3D"):      # face_alignment >= 1.4 renamed _3D -> THREE_D
+        type.__setattr__(face_alignment.LandmarksType, "_3D", face_alignment.LandmarksType.THREE_D)
+    with _cwd(HRN):
+        from models.hrn import Reconstructor
+        return Reconstructor(["--checkpoints_dir", "assets/pretrained_models", "--name", "hrn_v1.1", "--epoch", "10"])
+
+
 def fit_hrn(image_path, run_dir, metadata):
-    raise NotImplementedError("HRN adapter not written yet")
+    """HRN (Lei et al. 2023) single-view, as Reconstructor.predict: its own detector and 68-point landmarks,
+    BFM coefficients, then the mid-frequency deformation map. Posed mesh = HRN's mid mesh exported the way its
+    save_results does (z -> camera_distance - z); neutral mesh = BFM identity with zero expression. The
+    high-frequency displacement only changes the dense render mesh, which is stored as well but not scored."""
+    import torch
+    from .baselines import HRN
+
+    native = run_dir / "native"
+    device = torch.device("cuda")
+    with stage("checkpoint_load"):
+        if "hrn" not in _MODELS:
+            _MODELS["hrn"] = _hrn_reconstructor()
+        rec = _MODELS["hrn"]
+    with stage("preprocess"):
+        bgr = read_bgr(image_path)
+        metadata.update(detector="HRN native (RetinaFace + large_base_net 5 points, face_alignment 3D-FAN 68)",
+                        native_detector_parity=True)
+    with timed_forward(device, metadata), _cwd(HRN):
+        output = rec.predict_base(bgr)
+        if not output:
+            raise StageError("preprocess", "HRN found no face")
+        output["input_img_for_tex"] = rec.get_img_for_texture(output["input_img"])
+        rec.model.set_input_hrn({k: output[k] for k in (
+            "input_img", "input_img_for_tex", "input_img_hd", "face_mask", "gt_lm", "coeffs", "position_map",
+            "texture_map", "tex_valid_mask", "de_retouched_albedo_map")})
+        rec.model.get_edge_points_horizontal()
+        rec.model.forward_hrn(visualize=False)
+        face_model = rec.model.facemodel_front
+        coeffs = face_model.split_coeff(output["coeffs"])
+        neutral = face_model.compute_shape(coeffs["id"], torch.zeros_like(coeffs["exp"]))
+    with stage("export"):
+        faces = torch.as_tensor(face_model.face_buf).cpu().numpy().astype(np.int64)
+        keypoints = torch.as_tensor(face_model.keypoints).cpu().numpy().astype(np.int64)
+        posed = rec.model.pred_vertex[0].detach().cpu().numpy().astype(np.float64).copy()
+        posed[:, 2] = float(face_model.camera_distance) - posed[:, 2]      # camera -> world, as save_results
+        neutral = neutral[0].detach().cpu().numpy().astype(np.float64)
+        if keypoints.shape != (68,):
+            raise ValueError(f"Unexpected BFM keypoints {keypoints.shape}")
+        write_obj(native / "posed.obj", posed, faces)
+        np.save(native / "posed_landmarks7.npy", posed[keypoints[list(NOW_INDICES)]], allow_pickle=False)
+        np.save(native / "landmarks68.npy", neutral[keypoints], allow_pickle=False)
+        np.savez_compressed(native / "native_fit.npz", coeffs=output["coeffs"][0].detach().cpu().numpy(),
+                            gt_lm=output["gt_lm"][0].detach().cpu().numpy(),
+                            deformation_map=rec.model.deformation_map[0].detach().cpu().numpy().astype(np.float16),
+                            displacement_map=rec.model.displacement_map[0].detach().cpu().numpy().astype(np.float16))
+        export_neutral(run_dir, neutral, faces, neutral[keypoints[list(NOW_INDICES)]])
+        bfm = HRN / "assets/3dmm_assets/BFM/BFM_model_front.mat"
+        metadata.update(landmark_indices_ibug68=list(NOW_INDICES), topology="BFM front (HRN facemodel_front)",
+                        bfm_front_size=bfm.stat().st_size,
+                        mesh_faces_sha256=sha256(faces.astype("<i8").tobytes()).hexdigest(),
+                        mesh_units="BFM units (scale solved by the similarity alignment)", mesh_unit_to_mm=None,
+                        mesh_vertices=len(neutral), mesh_faces=len(faces), camera="HRN perspective (focal 1015)")
 
 
 def fit_one(model_id, image, run_dir, *, batch=False):

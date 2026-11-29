@@ -254,6 +254,17 @@ def build_extensions(third, wheels=WHEELS):
     return results
 
 
+def link_hrn_assets(project=paths.PROJECT):
+    """Link the private tf3d-hrn-assets dataset (pretrained_models/, 3dmm_assets/) into third_party/HRN/assets."""
+    hits = sorted(Path("/kaggle/input").glob("**/pretrained_models/hrn_v1.1/epoch_10.pth"))
+    if not hits:
+        return "tf3d-hrn-assets not attached"
+    root = hits[0].parents[2]
+    for name in ("pretrained_models", "3dmm_assets"):
+        link(root / name, project / "third_party/HRN/assets" / name)
+    return str(root)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true")
@@ -275,6 +286,7 @@ def main(argv=None):
             report["chumpy"] = f"FAILED: {exc}"
     report["upstreams"] = clone_upstreams(third, not args.skip_appearance)
     report["missing_weights"] = link_assets()
+    report["hrn_assets"] = link_hrn_assets()
     if not args.skip_appearance:
         pip_install(["pyfacer"])
         report["appearance"] = prepare_appearance()

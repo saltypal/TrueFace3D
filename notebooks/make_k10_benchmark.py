@@ -18,8 +18,9 @@ sys.path.insert(0, str(REPO))
 from src.kaggle.notebook_kit import clone_cell, code, md, run_info_cell, save, zip_cell  # noqa: E402
 
 NEEDS = {"vits": ("nvdiffrast.torch", "flame_solver"), "vitb": ("nvdiffrast.torch", "flame_solver"),
-         "deca": (), "emoca": (), "mica": ()}
-NAMES = {"vits": "RealDenseFace ViT-S", "vitb": "RealDenseFace ViT-B", "deca": "DECA", "emoca": "EMOCA v2", "mica": "MICA"}
+         "deca": (), "emoca": (), "mica": (), "smirk": (), "hrn": ("nvdiffrast.torch", "pytorch3d")}
+NAMES = {"vits": "RealDenseFace ViT-S", "vitb": "RealDenseFace ViT-B", "deca": "DECA", "emoca": "EMOCA v2", "mica": "MICA",
+         "smirk": "SMIRK", "hrn": "HRN"}
 
 
 def cells(models, expressions=(1, 2, 3, 19), tag="", subjects=(344, 350, 352), prefix="k10"):
@@ -67,6 +68,14 @@ ck = sorted(Path("/kaggle/input").glob("**/EMOCA_v2_lr_mse_20.ckpt")) if Path("/
 if ck:
     os.environ["TRUEFACE3D_EMOCA_CKPT"] = str(ck[0]); print("[setup] EMOCA checkpoint", ck[0], flush=True)
 assert "emoca" not in MODELS or ck, "attach the tf3d-emoca-v2 dataset"
+if "hrn" in MODELS:
+    assert "not attached" not in str(REPORT.get("hrn_assets")), "attach the tf3d-hrn-assets dataset"
+    for pkg, mod in (("tensorflow", "tensorflow"), ("face_alignment", "face_alignment"), ("kornia", "kornia")):
+        try:
+            importlib.import_module(mod)
+        except Exception:  # noqa: BLE001
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", pkg], check=False)
+        print("[hrn]", mod, getattr(importlib.import_module(mod), "__version__", "?"), flush=True)
 for m in {sorted({x for mm in models for x in NEEDS[mm]})!r}:
     assert IMPORTS[m] == "ok", f"{{MODELS}} need {{m}}: {{IMPORTS[m]}}"'''),
         md("## 3. Dataset and benchmark scope"),
@@ -158,6 +167,9 @@ def main():
     # K11: DECA + EMOCA v2 + MICA on the full build (Face1 Full), all six test subjects, one notebook.
     written.append(save(REPO / "notebooks" / "kaggle" / "K11_deca_emoca_mica.ipynb",
                         cells(("deca", "emoca", "mica"), subjects=(325, 339, 340, 344, 350, 352), prefix="k11")))
+    # K14: HRN (CUDA only; BFM topology) on all six test subjects. SMIRK runs locally on CPU.
+    written.append(save(REPO / "notebooks" / "kaggle" / "K14_hrn.ipynb",
+                        cells("hrn", subjects=(325, 339, 340, 344, 350, 352), prefix="k14")))
     for p in written:
         print(p)
 

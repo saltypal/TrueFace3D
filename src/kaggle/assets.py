@@ -67,6 +67,8 @@ PINNED = {
               "Pixel3DMM/src/pixel3dmm/preprocessing/facer"),
     "PIPNet": ("https://github.com/jhb86253817/PIPNet.git", "b9eab58816437403a34aa5bc3adeafe5081fd36b",
                "Pixel3DMM/src/pixel3dmm/preprocessing/PIPNet"),
+    # HRN (Lei et al. 2023): weights come from the private tf3d-hrn-assets dataset (see link_hrn_assets)
+    "HRN": ("https://github.com/youngLBW/HRN.git", "58833698fd199fc08574a3cb9a8d8959fc58c213", "HRN"),
 }
 
 # Appearance upstreams, pinned to the commits inspected on 2026-11-23.

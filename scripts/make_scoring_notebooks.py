@@ -93,6 +93,14 @@ assert row["score_status"] in ("success", "fit_unavailable"), row
 
 RUN = r'''
 from src.facescape.score import score_folder
+if CFG.get("skip_flat"):                     # ViT-S: a flat mesh (FLAME fit diverged) is invalid; do not score it
+    import numpy as _np, shutil as _sh
+    n_flat = 0
+    for run in runs:
+        for fz in Path("/tmp/fits", run, "fits").glob("vits/*/*/fit/face.npz"):
+            if _np.ptp(_np.load(fz)["vertices"][:, 2]) < 1e-6:
+                _sh.rmtree(fz.parents[1], ignore_errors=True); n_flat += 1
+    print(f"[skip] {n_flat} flat ViT-S fits removed before scoring", flush=True)
 for run in runs:
     out = Path(f"/kaggle/working/scores_{CFG['tag']}_s{CFG['shard']}_{run}.csv")
     t = time.time()
@@ -158,12 +166,14 @@ def main():
     ap.add_argument("--runs", nargs="*", default=[], help="run folder names to accept when Kaggle unpacked a zip")
     ap.add_argument("--regions", action="store_true", help="also score REALY-style face regions")
     ap.add_argument("--cache", action="store_true", help="build explorer meshes instead of scoring")
+    ap.add_argument("--skip-flat", action="store_true", help="drop flat (invalid) ViT-S fits before scoring")
     ap.add_argument("--push", action="store_true")
     a = ap.parse_args()
     user = USERS[a.account]
     for i in range(a.shards):
         cfg = {"tag": a.tag, "shard": i, "shards": a.shards, "zips": a.zips, "models": a.models, "subjects": a.subjects,
-               "runs": a.runs, "regions": a.regions, "cache": a.cache}
+               "runs": a.runs, "regions": a.regions, "cache": a.cache,
+               "skip_flat": a.skip_flat}
         slug = f"tf3d-k18-cache-{a.tag}-s{i}" if a.cache else f"tf3d-k16-score-{a.tag}-s{i}"
         folder = STAGING / slug
         folder.mkdir(parents=True, exist_ok=True)

@@ -151,6 +151,10 @@ def main():
             written.append(save(REPO / "notebooks" / "kaggle" / f"K10_{model}{tag}.ipynb", cells(model, exprs, tag)))
     for model in ("deca", "emoca", "mica"):
         written.append(save(REPO / "notebooks" / "kaggle" / f"K10_{model}.ipynb", cells(model)))
+    # K13: RealDenseFace ViT-S on the three extra test subjects (Face1 Full), in two halves like K10.
+    for exprs, tag in (((1, 2), "_e1-2"), ((3, 19), "_e3-19")):
+        written.append(save(REPO / "notebooks" / "kaggle" / f"K13_vits{tag}.ipynb",
+                            cells("vits", exprs, tag, subjects=(325, 339, 340), prefix="k13")))
     # K11: DECA + EMOCA v2 + MICA on the full build (Face1 Full), all six test subjects, one notebook.
     written.append(save(REPO / "notebooks" / "kaggle" / "K11_deca_emoca_mica.ipynb",
                         cells(("deca", "emoca", "mica"), subjects=(325, 339, 340, 344, 350, 352), prefix="k11")))

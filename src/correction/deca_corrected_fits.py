@@ -19,7 +19,7 @@ import torch
 
 from ..evaluation import fit_similarity
 from ..facescape.score import _obj
-from .deca_code_corrector import OUT as CODES, TEST, Flame
+from .deca_code_corrector import MODELS, OUT as CODES, Flame, code_of
 
 
 def write_obj(path, v, f):
@@ -36,18 +36,20 @@ def similarity_apply(src, dst, pts):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="")
+    ap.add_argument("--model", choices=MODELS, default="deca")
     a = ap.parse_args()
-    z = np.load(CODES / f"deca_test_corrected{a.tag}.npz")
-    out = Path(f"/mnt/DataBunker/benchmark_local/deca_corr{a.tag}/fits/deca")
-    flame = Flame()
-    src_root = TEST / "fits" / "deca"
+    z = np.load(CODES / f"{a.model}_test_corrected{a.tag}.npz")
+    out = Path(f"/mnt/DataBunker/benchmark_local/{a.model}_corr{a.tag}/fits/{a.model}")
+    n_shape = MODELS[a.model][4]
+    flame = Flame(n_shape)
+    src_root = MODELS[a.model][1] / "fits" / a.model
     n = 0
     for i0 in range(0, len(z["code"]), 256):
         ids, conds = z["image_id"][i0:i0 + 256], z["condition"][i0:i0 + 256]
         new = torch.from_numpy(z["code"][i0:i0 + 256])
-        old = torch.from_numpy(np.stack([np.concatenate([(f := np.load(src_root / c / i / "native" / "native_fit.npz"))
-                                                         ["shape"], f["exp"], f["pose"][3:6]]) for i, c in zip(ids, conds)]))
-        neutral = lambda c: torch.cat([c[:, :100], torch.zeros_like(c[:, 100:])], 1)
+        old = torch.from_numpy(np.stack([code_of(a.model, np.load(src_root / c / i / "native" / "native_fit.npz"))
+                                         for i, c in zip(ids, conds)]).astype(np.float32))
+        neutral = lambda c: torch.cat([c[:, :n_shape], torch.zeros_like(c[:, n_shape:])], 1)
         with torch.no_grad():
             vo, vn, no, nn_ = (flame(x).numpy().astype(np.float64) for x in (old, new, neutral(old), neutral(new)))
         for k, (i, c) in enumerate(zip(ids, conds)):
@@ -55,8 +57,10 @@ def main():
             (dst / "native").mkdir(parents=True, exist_ok=True)
             pv, pf = _obj(src / "native" / "posed.obj")
             nv, nf = _obj(src / "neutral.obj")
-            write_obj(dst / "native" / "posed.obj", similarity_apply(vo[k], pv, vn[k]), pf)
-            write_obj(dst / "neutral.obj", similarity_apply(no[k], nv, nn_[k]), nf)
+            # add only the corrector's change, carried into the stored mesh's frame (keeps what FLAME's
+            # shape/expression/jaw decode leaves out, e.g. SMIRK's eyelids)
+            write_obj(dst / "native" / "posed.obj", pv + similarity_apply(vo[k], pv, vn[k]) - similarity_apply(vo[k], pv, vo[k]), pf)
+            write_obj(dst / "neutral.obj", nv + similarity_apply(no[k], nv, nn_[k]) - similarity_apply(no[k], nv, no[k]), nf)
             shutil.copy(src / "native" / "landmarks68.npy", dst / "native" / "landmarks68.npy")
             for name in ("record.json", "neutral_landmarks.npy"):
                 if (src / name).exists():

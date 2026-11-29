@@ -34,19 +34,32 @@ OUT = Path("/mnt/DataBunker/corrector_data/deca_codes")
 QUALITY = ["sharpness_lapvar", "brightness_mean", "contrast_rms", "noise_sigma_mad", "clipped_white_frac",
            "clipped_black_frac"]
 VAL_SUBJECTS = 4
+# per model: (train root, test root, quality.csv for train, quality.csv for test, number of shape codes)
+MODELS = {
+    "deca": (TRAIN, TEST, TRAIN / "quality.csv", TEST / "quality.csv", 100),
+    "smirk": (Path("/mnt/DataBunker/kaggle_outputs/tf3d-k17-smirk-train/k17_smirk"),
+              Path("/mnt/DataBunker/benchmark_local/k10_smirk"), TRAIN / "quality.csv",   # K17 = the K12 photos
+              Path("/mnt/DataBunker/benchmark_local/k10_smirk/quality.csv"), 300),
+}
 
 
-def load_codes(root: Path, name: str) -> pd.DataFrame:
-    cache = OUT / f"{name}.pkl"
+def code_of(model: str, z) -> np.ndarray:
+    if model == "smirk":
+        return np.concatenate([z["shape_params"], z["expression_params"], z["jaw_params"]])
+    return np.concatenate([z["shape"], z["exp"], z["pose"][3:6]])
+
+
+def load_codes(root: Path, name: str, model: str = "deca", quality: Path | None = None) -> pd.DataFrame:
+    cache = OUT / (f"{name}.pkl" if model == "deca" else f"{model}_{name}.pkl")
     if cache.exists():
         return pd.read_pickle(cache)
     rows = []
-    for f in sorted((root / "fits" / "deca").glob("*/*/native/native_fit.npz")):
+    for f in sorted((root / "fits" / model).glob("*/*/native/native_fit.npz")):
         z = np.load(f)
         rows.append({"condition": f.parents[2].name, "image_id": f.parents[1].name,
-                     "code": np.concatenate([z["shape"], z["exp"], z["pose"][3:6]]).astype(np.float32)})
+                     "code": code_of(model, z).astype(np.float32)})
     df = pd.DataFrame(rows)
-    q = pd.read_csv(root / "quality.csv")
+    q = pd.read_csv(quality or root / "quality.csv")
     df = df.merge(q[["image_id", "condition", *QUALITY]], on=["image_id", "condition"], how="left")
     OUT.mkdir(parents=True, exist_ok=True)
     df.to_pickle(cache)
@@ -73,12 +86,13 @@ def quality_features(d: pd.DataFrame, stats=None):
 class Flame(nn.Module):
     """FLAME vertices from shape + expression + jaw (no global rotation, neck or eyes), in mm."""
 
-    def __init__(self):
+    def __init__(self, n_shape: int = 100):
         super().__init__()
+        self.n_shape = n_shape
         sys.path.insert(0, str(DECA))
         from decalib.models.FLAME import FLAME
         from types import SimpleNamespace
-        cfg = SimpleNamespace(flame_model_path=str(DECA / "data" / "generic_model.pkl"), n_shape=100, n_exp=50,
+        cfg = SimpleNamespace(flame_model_path=str(DECA / "data" / "generic_model.pkl"), n_shape=n_shape, n_exp=50,
                               flame_lmk_embedding_path=str(DECA / "data" / "landmark_embedding.npy"))
         self.f = FLAME(cfg).eval()
         for p in self.f.parameters():
@@ -87,9 +101,10 @@ class Flame(nn.Module):
     def forward(self, code):
         from decalib.models.lbs import lbs
         n = code.shape[0]
-        betas = code[:, :150]
+        k = self.n_shape + 50
+        betas = code[:, :k]
         zero = code.new_zeros(n, 3)
-        full_pose = torch.cat([zero, zero, code[:, 150:153], zero, zero], 1)
+        full_pose = torch.cat([zero, zero, code[:, k:k + 3], zero, zero], 1)
         v, _ = lbs(betas, full_pose, self.f.v_template.unsqueeze(0).expand(n, -1, -1), self.f.shapedirs,
                    self.f.posedirs, self.f.J_regressor, self.f.parents, self.f.lbs_weights, dtype=torch.float32)
         return v * 1000.0
@@ -119,6 +134,7 @@ def per_region(err: np.ndarray, reg) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--model", choices=MODELS, default="deca")
     ap.add_argument("--epochs", type=int, default=60)
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -126,7 +142,9 @@ def main():
     ap.add_argument("--tag", default="", help="suffix for the output files")
     a = ap.parse_args()
     torch.manual_seed(0); t0 = time.time()
-    tr_all, te = pairs(load_codes(TRAIN, "train")), pairs(load_codes(TEST, "test"))
+    tr_root, te_root, q_tr, q_te, n_shape = MODELS[a.model]
+    tr_all = pairs(load_codes(tr_root, "train", a.model, q_tr))
+    te = pairs(load_codes(te_root, "test", a.model, q_te))
     subj = sorted(tr_all.image_id.str[:3].unique())
     val_s = set(subj[-VAL_SUBJECTS:])
     va = tr_all[tr_all.image_id.str[:3].isin(val_s)]; tr = tr_all[~tr_all.image_id.str[:3].isin(val_s)]
@@ -137,7 +155,7 @@ def main():
                       torch.from_numpy(np.stack(d.target.to_numpy())),
                       torch.from_numpy(np.where(d.condition.to_numpy() == "clean", a.clean_weight, 1.0).astype(np.float32)))
     Xtr, Xva, Xte = T(tr, qtr), T(va, quality_features(va, stats)[0]), T(te, quality_features(te, stats)[0])
-    flame, model = Flame(), Corrector()
+    flame, model = Flame(n_shape), Corrector(n_code=n_shape + 53)
     w, reg = region_weights()
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
@@ -175,7 +193,7 @@ def main():
             print(f"ep {ep:3d} train {tot / len(perm):.4f} | val damaged weighted mm before {v_before:.4f} "
                   f"after {v_after:.4f} ({100 * (v_after / v_before - 1):+.1f}%) | {time.time() - t0:.0f}s", flush=True)
     model.load_state_dict(best_state)
-    torch.save({"state": best_state, "quality_stats": [s.tolist() for s in stats]}, OUT / f"deca_corrector{a.tag}.pt")
+    torch.save({"state": best_state, "quality_stats": [s.tolist() for s in stats]}, OUT / f"{a.model}_corrector{a.tag}.pt")
 
     # Test: the 6 held-out people. Distance to the own-clean mesh, per region, before vs after.
     e = evaluate(Xte)
@@ -185,7 +203,7 @@ def main():
         rows.append(pd.DataFrame({"image_id": te.image_id.to_numpy(), "condition": te.condition.to_numpy(),
                                   "when": when, **{f"s_{k}": v for k, v in r.items()}}))
     res = pd.concat(rows)
-    res.to_csv(OUT / f"deca_test_selfcompare{a.tag}.csv", index=False)
+    res.to_csv(OUT / f"{a.model}_test_selfcompare{a.tag}.csv", index=False)
     res["profile"] = res.condition.str.split("_").str[0]
     dm = res[res.condition != "clean"]
     summary = dm.pivot_table(index="when", values=[c for c in res if c.startswith("s_")], aggfunc="mean").T
@@ -198,9 +216,9 @@ def main():
     print("\nclean photos moved by the corrector (mm, face):", round(float(clean.get("after", 0)), 4))
     with torch.no_grad():
         corrected = model(Xte[0], Xte[1]).numpy()
-    np.savez_compressed(OUT / f"deca_test_corrected{a.tag}.npz", image_id=te.image_id.to_numpy().astype(str),
+    np.savez_compressed(OUT / f"{a.model}_test_corrected{a.tag}.npz", image_id=te.image_id.to_numpy().astype(str),
                         condition=te.condition.to_numpy().astype(str), code=corrected)
-    (OUT / f"deca_summary{a.tag}.json").write_text(json.dumps({"summary": summary.round(5).to_dict(),
+    (OUT / f"{a.model}_summary{a.tag}.json").write_text(json.dumps({"summary": summary.round(5).to_dict(),
                                                        "by_profile": by.round(5).to_dict()}, indent=1))
     print(f"done {time.time() - t0:.0f}s -> {OUT}")
 

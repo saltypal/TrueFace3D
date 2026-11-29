@@ -42,6 +42,8 @@ NEED = {"record.json", "face.npz", "posed_landmarks.npy", "neutral_landmarks.npy
 def mine(cond, img):
     if CFG["subjects"] and int(img.split("_")[0]) not in CFG["subjects"]:
         return False
+    if CFG.get("split", 1) > 1 and int(hashlib.sha1(f"{cond}/{img}".encode()).hexdigest(), 16) % CFG["split"] != CFG["part"]:
+        return False
     return int(hashlib.md5(f"{cond}/{img}".encode()).hexdigest(), 16) % CFG["shards"] == CFG["shard"]
 
 roots = {}                       # run name -> folder containing fits/
@@ -102,7 +104,9 @@ if CFG.get("skip_flat"):                     # ViT-S: a flat mesh (FLAME fit div
                 _sh.rmtree(fz.parents[1], ignore_errors=True); n_flat += 1
     print(f"[skip] {n_flat} flat ViT-S fits removed before scoring", flush=True)
 for run in runs:
-    out = Path(f"/kaggle/working/scores_{CFG['tag']}_s{CFG['shard']}_{run}.csv")
+    if run in CFG.get("skip_runs", []):
+        print("[skip] run already scored:", run, flush=True); continue
+    out = Path(f"/kaggle/working/scores_{CFG['tag']}_s{CFG['shard']}{CFG.get('suffix', '')}_{run}.csv")
     t = time.time()
     table = score_folder(Path("/tmp/fits", run, "fits"), out, workers=os.cpu_count(), progress_every=100,
                          models=CFG["models"])
@@ -167,14 +171,18 @@ def main():
     ap.add_argument("--regions", action="store_true", help="also score REALY-style face regions")
     ap.add_argument("--cache", action="store_true", help="build explorer meshes instead of scoring")
     ap.add_argument("--skip-flat", action="store_true", help="drop flat (invalid) ViT-S fits before scoring")
+    ap.add_argument("--only", nargs="*", type=int, default=None, help="stage only these shard numbers")
+    ap.add_argument("--split", type=int, default=1, help="split each staged shard into this many parts")
+    ap.add_argument("--skip-runs", nargs="*", default=[], help="run names already scored (skipped)")
     ap.add_argument("--push", action="store_true")
     a = ap.parse_args()
     user = USERS[a.account]
-    for i in range(a.shards):
+    for i, j in [(i, j) for i in range(a.shards) if a.only is None or i in a.only for j in range(a.split)]:
+        suffix = f"p{j}" if a.split > 1 else ""
         cfg = {"tag": a.tag, "shard": i, "shards": a.shards, "zips": a.zips, "models": a.models, "subjects": a.subjects,
                "runs": a.runs, "regions": a.regions, "cache": a.cache,
-               "skip_flat": a.skip_flat}
-        slug = f"tf3d-k18-cache-{a.tag}-s{i}" if a.cache else f"tf3d-k16-score-{a.tag}-s{i}"
+               "skip_flat": a.skip_flat, "split": a.split, "part": j, "suffix": suffix, "skip_runs": a.skip_runs}
+        slug = f"tf3d-k18-cache-{a.tag}-s{i}" if a.cache else f"tf3d-k16-score-{a.tag}-s{i}{suffix}"
         folder = STAGING / slug
         folder.mkdir(parents=True, exist_ok=True)
         nbf.write(notebook(cfg), folder / f"{slug}.ipynb")

@@ -43,7 +43,7 @@ EXPRESSIONS = {1: "neutral", 2: "smile", 3: "mouth stretch", 19: "brow raiser"}
 VIEWS = ("front", "left45", "right45")
 CONDITIONS = ["clean"] + [f"{p}_s{s}" for p in PROFILES for s in (1, 2, 3)]
 CACHE = HERE / "viewer" / "cache"
-MODELS = rt.MODELS + ["vits"]
+MODELS = rt.ALL + ["vits"]
 CORRECTIONS = Path("/mnt/DataBunker/corrections")
 
 
@@ -111,7 +111,7 @@ class State:
             extra = [pd.read_csv(p) for p in sorted(CORRECTIONS.glob("*.csv"))] if CORRECTIONS.is_dir() else []
             self.corr = pd.concat(extra, ignore_index=True) if extra else pd.DataFrame(
                 columns=["model", "image_id", "condition", "mean_mm"])
-            C = rt.paired(P[P.model.isin(rt.MODELS)])
+            C = rt.paired(P[P.model.isin(rt.ALL)], models=rt.ALL)
             self.bench = C[C.condition != "clean"].groupby(["condition", "model"]).delta_mm.mean().unstack()
             self.bench = self.bench.join(vbench, how="outer")
             # region scores (Kaggle K16 reg*) and the model-vs-its-own-clean comparison (self_compare.py)

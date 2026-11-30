@@ -4,7 +4,7 @@
     TRUEFACE3D_NO_BROWSER=1 .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace \
         prepared_for_demo/benchmark_region_results.ipynb
 
-Light to run: reads the Kaggle region scores (K16 regsmirk / regdeca / regem) and benchmark_local/self_compare.csv.
+Light to run: reads the Kaggle region scores (K16 regsmirk / regdeca / regem / reghrn) and benchmark_local/self_compare.csv.
 Models whose region scores have not arrived yet are listed and left out. Only subject 344 is shown in images.
 """
 from __future__ import annotations
@@ -29,7 +29,11 @@ is shared, so the regions are the same points for every person.
 * **vs scan, whole-face alignment** (`g`): the benchmark's alignment, then that region's scan points. Includes
   *placement* error (where the model put the region).
 * **vs scan, region-wise alignment** (`r`, REALY): re-aligned on the region alone, then measured. *Shape* error only.
-* **vs own clean mesh** (`s`): how far that region of the mesh moved, FLAME's own region masks, no scan involved.
+* **vs own clean mesh** (`s`): how far that region of the mesh moved, FLAME's own region masks, no scan involved
+  (FLAME models only: HRN's BFM mesh has no FLAME masks).
+
+**Models:** DECA, EMOCA v2, MICA, SMIRK, HRN. RealDenseFace ViT-S is left out (40 % flat meshes, the rest ~7.8 mm off on
+clean photos; see `benchmark_results` 2.7).
 
 If `g` grows but `r` does not, the damage moved the region (pose, scale) without changing its shape; a corrector
 should then fix placement codes first."""),
@@ -44,8 +48,8 @@ from src.robustness.profiles import PROFILES
 plt.rcParams.update({"figure.dpi": 100, "axes.titlesize": 10})
 REG = ["forehead", "nose", "mouth", "cheeks", "eyes"]
 RCOL = {"forehead": "#f39c34", "nose": "#e8534a", "mouth": "#b46ee0", "cheeks": "#4cc38a", "eyes": "#4f8df5"}
-ALL = ["deca", "emoca", "mica", "smirk", "vits"]; NAMES = {m: d.NAMES[m] for m in ALL}
-COL = dict(zip(ALL, ["#4c72b0", "#dd8452", "#55a868", "#c44e52", "#8172b3"]))
+ALL = ["deca", "emoca", "mica", "smirk", "hrn"]; NAMES = {m: d.NAMES[m] for m in ALL}   # ViT-S dropped (flat / distorted fits)
+COL = dict(zip(ALL, ["#4c72b0", "#dd8452", "#55a868", "#c44e52", "#937860"]))
 profiles = list(PROFILES); PNAME = {p: getattr(PROFILES[p], "name", p).replace("_", " ") for p in PROFILES}
 parts = [pd.read_csv(p) for p in sorted(glob.glob(str(rt.KAGGLE / "k16_scores/tf3d-k16-score-reg*-s*/scores_*.csv")))]
 S = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["model"])

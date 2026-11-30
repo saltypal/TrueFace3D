@@ -12,7 +12,8 @@ import pandas as pd
 
 import demo_tools as d
 
-MODELS = ["deca", "emoca", "mica", "smirk"]
+MODELS = ["deca", "emoca", "mica", "smirk"]          # FLAME regressors (same mesh layout)
+ALL = MODELS + ["hrn"]                               # + HRN (BFM layout): scan scores only, no own-clean comparison
 LOCAL = Path("/mnt/DataBunker/benchmark_local")
 KAGGLE = Path("/mnt/DataBunker/kaggle_outputs")
 CACHE = Path("/mnt/DataBunker/demo_cache")
@@ -25,8 +26,9 @@ def load_scores():
     """All scored photos of the four FLAME regressors, one row per (model, photo, condition, protocol)."""
     parts = [pd.read_csv(LOCAL / "k10" / "scores.csv"), pd.read_csv(LOCAL / "k10_smirk" / "scores.csv")]
     parts += [pd.read_csv(p) for p in sorted((KAGGLE / "k16_scores").glob("tf3d-k16-score-k11new-s*/scores_*.csv"))]
+    parts += [pd.read_csv(p) for p in sorted((KAGGLE / "k16_scores").glob("tf3d-k16-score-reghrn-s*/scores_*.csv"))]
     t = pd.concat(parts, ignore_index=True)
-    t = t[t.model.isin(MODELS)].drop_duplicates(["model", "image_id", "condition", "protocol"], keep="first")
+    t = t[t.model.isin(ALL)].drop_duplicates(["model", "image_id", "condition", "protocol"], keep="first")
     t["subject"] = t.image_id.str[:3].astype(int)
     t["expression"] = t.image_id.str.split("_").str[1].astype(int)
     t["view"] = t.image_id.str.split("_").str[2]
@@ -61,10 +63,24 @@ def load_fits():
     k11 = pd.read_csv(KAGGLE / "tf3d-k11-deca-emoca-mica" / "k11_deca_emoca_mica" / "fits.csv")
     k11 = k11[~k11.image_id.str[:3].isin(set(k10.image_id.str[:3]))]
     sm = pd.read_csv(LOCAL / "k10_smirk" / "fits.csv")
-    f = pd.concat([k10, k11, sm], ignore_index=True)
-    f = f[f.model.isin(MODELS)][["model", "image_id", "condition", "fit_status"]]
+    hrn = pd.read_csv(KAGGLE / "tf3d-k15-hrn" / "k15_hrn" / "fits.csv")
+    f = pd.concat([k10, k11, sm, hrn], ignore_index=True)
+    f = f[f.model.isin(ALL)][["model", "image_id", "condition", "fit_status"]]
     f["subject"] = f.image_id.str[:3].astype(int)
     return f
+
+
+CORRECTED = {m: LOCAL / f"{m}_corr_cw4" for m in ("deca", "smirk")}   # FLAME-code corrector outputs (src/correction)
+
+
+def load_corrected(model):
+    """Scan scores of the model's meshes after the code corrector (same photos, same scorer), posed protocol."""
+    t = pd.read_csv(CORRECTED[model] / "scores.csv")
+    t = t[(t.protocol == "posed") & (t.score_status == "success")].copy()
+    t["subject"] = t.image_id.str[:3].astype(int)
+    t["profile"] = np.where(t.condition == "clean", "clean", t.condition.str[:3].str.rstrip("_"))
+    t["severity"] = np.where(t.condition == "clean", 0, t.condition.str[-1:].replace("n", "0")).astype(int)
+    return t
 
 
 def paired(posed, models=MODELS):

@@ -297,6 +297,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def end_headers(self):
+        if self.path.split("?")[0].endswith(".html"):      # pages always revalidate, so a new version shows on reload
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def _send(self, body, ctype, code=200, store=True):
         self.send_response(code)
         self.send_header("Content-Type", ctype)

@@ -403,6 +403,7 @@ function condGrid(cur, profs, o) {   // o: weak(p), fixed(p), fixTip(p), miss(id
   let h = `<span class="pn ${cur === "clean" ? "on" : ""}"><span class="id"></span><span class="nm">Clean photo</span></span>` +
           `<div class="seg one"><button data-c="clean" class="${cur === "clean" ? "on" : ""}">clean</button></div>`;
   let last = "";
+  profs = [...profs].sort((a, b) => a[0] === b[0] ? parseInt(a.slice(1)) - parseInt(b.slice(1)) : (a[0] === "C" ? -1 : 1));
   for (const p of profs) {
     if (p[0] !== last) { last = p[0]; h += `<span class="grp">${grpName[last] || "Other"}</span>`;
       if (last === profs[0][0]) h = h.replace(/<span class="grp">([^<]*)<\/span>$/, `<span class="grp" style="grid-column:1">$1</span><span class="hdr"><i>1</i><i>2</i><i>3</i></span>`); }
@@ -706,7 +707,7 @@ function wildTable() {
   $("ttitle").textContent = `Own photos, ${nm[n]}`;
   $("tnote").textContent = "SMIRK's drift from its own mesh of the clean photo, without → with the corrector (mm, median over the face). " +
     "These photos have no 3D scan, so drift is the only measure. Corrector: the damage-aware SMIRK corrector, expression and jaw part only " +
-    "(its shape part pulls faces towards the 32 FaceScape training people and made these faces worse). Struck-through: SMIRK found no face.";
+    "(its shape part pulls faces towards the 32 FaceScape training people and made these faces worse). Hatched strength buttons: SMIRK found no face.";
   const a = wildStats([n], dmgC), b = wildStats(st.wild.photos, dmgC), pc = x => sgn(100 * (x.k / x.o - 1));
   $("headline").innerHTML = `<span class="k">${nm[n]}</span>: drift ${a.o?.toFixed(2)} → <b>${a.k?.toFixed(2)} mm</b> (${pc(a)}), better on ${a.better} of ${a.N} damaged images; ` +
     `SMIRK found no face on ${a.nf}. <span class="sub">All ${st.wild.photos.length} photos: ${b.o?.toFixed(2)} → ${b.k?.toFixed(2)} mm (${pc(b)}), better on ${b.better} of ${b.N}; no face on ${b.nf} of ${b.N + b.nf}.</span>`;

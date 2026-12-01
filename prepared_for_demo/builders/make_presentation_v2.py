@@ -403,8 +403,225 @@ ones. SMIRK is hurt most, which is why our corrector targets it (benchmark, note
     return cells
 
 
+APP_SETUP = r'''
+import json
+from PIL import Image
+A = pt.HERE / "viewer" / "appearance"
+D = json.loads((A / "data.json").read_text())
+NAME = {c["id"].split("_")[0]: c["name"] for c in D["conditions"]}
+SRC = {"photo": "photo pasted on the mesh", "deca": "DECA albedo", "trust": "TRUST albedo", "ours": "our colour"}
+
+def strip(s, e, cond, sources=("photo", "deca", "trust", "ours"), title=None):
+    """Input photo, the true skin colour, then each source's colour on the scan's face points (ΔE in the title)."""
+    key = f"{s}_{e:02d}"; P = D["photos"].get(f"{key}_{cond}", {})
+    items = [(A / "photo" / f"{key}_{cond}.jpg", "input photo"), (A / key / "gt.png", "TRUE skin colour\n(answer key)")]
+    for k in sources:
+        r = P.get(k)
+        items.append((A / key / f"{cond}_{k}.png", SRC[k] + (f"\nΔE {r['de']:.1f}" if r else "\nno mesh")))
+    fig, ax = plt.subplots(1, len(items), figsize=(2.9 * len(items), 3.4))
+    for a, (p, t) in zip(ax, items):
+        if p.is_file(): a.imshow(Image.open(p))
+        a.set_title(t, fontsize=10, fontweight="bold" if "TRUE" in t or "our" in t else None); a.axis("off")
+    label = "clean photo" if cond == "clean" else f"{NAME[cond.split('_')[0]]}, level {cond[-1]}"
+    fig.suptitle(title or f"{s} · {D['expressions'][str(e)]} · {label}", y=1.03, fontsize=12)
+    plt.show()
+    return fig'''
+
+
+def nb_appearance():
+    c0 = mp.nb0()
+    return [
+        md("""# 5 · Appearance: giving the 3D face its real skin colour (and wrinkles)
+
+**Stage 2 question:** given one photo (maybe damaged) and the 3D mesh from Stage 1, **how close can we get to the
+person's real skin colour on the 3D face, and does damage break it?**
+
+The plan of this notebook:
+1. What "colour" means on a 3D face: **albedo**, **lighting**, **texture**.
+2. The **answer key**: FaceScape's scan texture.
+3. **How we score** colour at every point of the face (**ΔE**).
+4. The colour **sources** we compare, and **our training-free method**.
+5. **Results** on all 3,096 test photos, and where the remaining error comes from.
+6. **Wrinkles**: do DECA/EMOCA draw this person's wrinkles?
+7. **Limits** and what we claim.
+
+Pictures show people 340 and 344 only (FaceScape publishable list). Every number is from the full benchmark
+(`docs/appearance/01_smirk_benchmark.md`)."""),
+        code(SETUP + APP_SETUP),
+
+        md("""## 1 · Albedo, lighting, texture: three different things
+
+The colour a camera sees is **skin colour × lighting** (+ shine, shadow, noise):
+
+| Name | What it is | Contains the photo's lighting? |
+|---|---|---|
+| **Albedo** | the skin's own colour, as if lit evenly from every side | no (in theory) |
+| **Lighting / shading** | how much light reaches each point (depends on the surface direction) | it *is* the lighting |
+| **Texture** (photo-based) | the photo's own pixels copied onto the mesh | yes: light, shadow, noise all included |
+
+A model like DECA predicts the albedo as **50 numbers** (weights of a statistical skin-colour model: average face
+colour + weighted colour patterns) and the light as **27 numbers**. Multiplying them gives DECA's own render of the
+face. Below: DECA's real output for subject 344."""),
+        code(r'''z = pt.native("deca"); crop = plt.imread(pt.fit_dir("deca") / "native/crop.png"); F = pt.flame_faces()'''),
+        c0[19],
+        md("""**The UV map** (top row, middle): the face surface cut open and laid flat, like an orange peel pressed on a table.
+Every mesh point has a position (u, v) in it, so a colour image in that layout wraps back onto the 3D face.
+
+## 2 · The answer key: FaceScape's scan texture
+
+FaceScape built each scan from ~60 calibrated studio cameras and made a 4K **TU texture** for it. Every scan point
+reads its **true colour** from that texture; we score the ~11,700 points of the face region.
+
+**Catch:** the TU texture is the skin *as photographed under the studio lights*: soft studio shading is baked in.
+It is not a pure albedo. Keep this in mind for section 6."""),
+        code(r'''from src.appearance import tu_texture as tt
+c = pt.d.case(344, 1, "front"); gt = c.gt_vertices_tu(); Ft = pt.d.topology()["faces"]
+col = np.nan_to_num(tt.gt_vertex_colors(c), nan=0.6)
+tex = Image.open(pt.d.dataset().root / "subjects/344/gt/1_neutral_texture.jpg"); tex.thumbnail((900, 900))
+fig, ax = plt.subplots(1, 4, figsize=(17, 4.4))
+ax[0].imshow(pt.photo()); ax[0].set_title("one input photo"); ax[1].imshow(tex); ax[1].set_title("TU texture (4K, from ~60 cameras)")
+pt.render(ax[2], gt, Ft, colors=col, light=(0, 0, 1), title="scan + its texture")
+ax[3].imshow(Image.open(A / "344_01" / "gt.png")); ax[3].set_title("true colour on the scored face points")
+for a in ax: a.axis("off")
+plt.tight_layout(); pt.save(fig, "a_answer_key"); plt.show()'''),
+
+        md(r"""## 3 · How a colour is scored, point by point
+
+1. Take the model's mesh (we use **SMIRK's**, the Stage 1 mesh) and **align it to the scan** exactly like the geometry
+   benchmark (7 landmarks, then ICP).
+2. Each scan face point now has a **closest point on SMIRK's surface**: a triangle and three weights. From that we
+   know where the point lands in the **photo** (through SMIRK's camera) and in SMIRK's **UV map**.
+3. Read each method's colour **at that same physical spot** and compare it with the true colour there.
+4. **ΔE (CIEDE2000)** per point, averaged over the face, then over all photos.
+
+**ΔE** is the standard "how different do two colours look to a person" number:
+**≈1** just noticeable · **2–10** clearly a different shade · **>10** a different colour. It is measured in CIELAB, a
+colour space built so that equal distances look equally different, with corrections for how our eyes weigh
+lightness, colourfulness and hue. We first apply **one brightness match** (an albedo has no absolute brightness,
+just as a mesh has no absolute size), so overall exposure is not punished, only colour and pattern.
+We also report **skin-tone error (ITA, degrees)**: is the light-to-dark skin class right? (matters for fairness)."""),
+        code(r'''fig = pt.pipeline([("Photo", "maybe damaged"), ("SMIRK", "mesh + camera"), ("Align to scan", "7 landmarks\n+ ICP"),
+             ("Scan point →\nSMIRK surface", "triangle +\n3 weights"), ("Read colour", "photo pixel /\nUV albedo"),
+             ("Compare", "ΔE vs the true\ncolour, per point"), ("Average", "face → photo\n→ 3,096 photos")],
+            "How appearance is scored", "a_scoring", color="#8e44ad")
+plt.show()
+from skimage.color import lab2rgb, deltaE_ciede2000
+base = np.array([62.0, 14.0, 17.0]); fig, ax = plt.subplots(figsize=(10, 2.6))
+for i, de in enumerate([0, 1, 2, 5, 10, 20]):
+    lo, hi = 0, 60
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if deltaE_ciede2000(base, base + [0, mid * .3, mid]) < de else (lo, mid)
+    ax.add_patch(plt.Rectangle((i, .5), .9, .45, color=np.clip(lab2rgb(base[None, None])[0, 0], 0, 1)))
+    ax.add_patch(plt.Rectangle((i, 0), .9, .45, color=np.clip(lab2rgb((base + [0, lo * .3, lo])[None, None])[0, 0], 0, 1)))
+    ax.text(i + .45, -.18, f"ΔE = {de}", ha="center", fontsize=11)
+ax.set_xlim(-.1, 6); ax.set_ylim(-.35, 1); ax.axis("off")
+ax.set_title("What ΔE looks like on skin (top: reference, bottom: shifted)"); pt.save(fig, "a_deltaE_ladder"); plt.show()'''),
+
+        md("""## 4 · The colour sources, and our method
+
+| Source | How it is made | Character |
+|---|---|---|
+| **Photo pasted on the mesh** | each face point reads the photo pixel it lands on (through SMIRK) | personal and detailed, but copies every shadow, noise and haze |
+| **DECA albedo** | 50 numbers → statistical skin colour | very stable, but generic (often too yellow) |
+| **TRUST albedo** (ECCV 2022) | looks at the whole scene to separate light from skin tone | best skin *tone*; generic detail |
+| Face restorers first | GFPGAN / CodeFormer / Real-ESRGAN clean the photo, then paste | small gain alone |
+| **Our colour** (no training) | **1** paste the photo · **2** noise check: grainy → smooth over the face, very grainy → blend toward TRUST · **3** haze check: washed-out → restore saturation · **4** points the photo can't see → TRUST | keeps the photo's detail, removes what damage adds |
+
+The studio lighting is **kept on purpose**: the answer key contains it, and removing it made every score worse.
+
+### Clean photo"""),
+        code(r'''f = strip(344, 2, "clean"); pt.save(f, "a_sources_clean")'''),
+        md("""### Under damage: where our method helps, and where it doesn't
+Grey = points with no colour (outside the mesh or unseen). Low light, sensor noise and haze are fixed well (but on single
+photos an albedo can still win, as DECA does in the low-light example). **Hard shadow is not**: the dark half of the face stays dark (TRUST,
+which ignores the photo's lighting, is closer there)."""),
+        code(r'''for e, cond in [(3, "C05_s2"), (3, "C04_s3"), (19, "R3_s3"), (2, "R4_s3")]:
+    f = strip(344, e, cond); pt.save(f, f"a_sources_{cond}")'''),
+
+        md("""## 5 · Results on all 3,096 test photos (ΔE after one brightness match, lower is better)"""),
+        code(r'''t = pd.DataFrame(D["summary"]["table"]).set_index("name")[["clean", "damaged", "tone"]]
+t.columns = ["clean ΔE", "damaged ΔE", "skin-tone error (°)"]
+display(t.style.format("{:.2f}").format({"skin-tone error (°)": "{:.1f}"}).highlight_min(color="#c8f0c8", axis=0))
+main = t.loc[["Photo pasted on the mesh", "DECA albedo", "TRUST albedo", "Our colour, DECA fills hidden points"]].rename(index={"Our colour, DECA fills hidden points": "OUR COLOUR"})
+fig, ax = plt.subplots(1, 2, figsize=(16, 4.6), gridspec_kw=dict(width_ratios=[1, 1.3]))
+y = np.arange(len(main))
+ax[0].barh(y - .2, main["clean ΔE"], .4, color="#9ecae1", label="clean"); ax[0].barh(y + .2, main["damaged ΔE"], .4, color="#3182bd", label="damaged")
+ax[0].set_yticks(y, main.index); ax[0].invert_yaxis(); ax[0].legend(); ax[0].set_xlabel("ΔE"); ax[0].set_title("the main sources")
+for i, v in enumerate(main["damaged ΔE"]): ax[0].text(v + .05, i + .2, f"{v:.2f}", va="center", fontsize=9)
+p = pd.DataFrame(D["summary"]["per_damage"]).set_index("damage"); p.index = [NAME.get(i, i) for i in p.index]
+p.columns = ["pasted photo", "our colour", "TRUST albedo"][:len(p.columns)]
+p.plot.barh(ax=ax[1], width=.8, color=["#bbb", "#3b6fd8", "#e0a040"]); ax[1].invert_yaxis(); ax[1].set_xlabel("ΔE")
+ax[1].set_title("per damage type")
+plt.tight_layout(); pt.save(fig, "a_results"); plt.show()'''),
+        md("""**Reading:** on damaged photos our colour (**7.93**) beats the pasted photo (8.93), DECA's albedo (9.13), TRUST's
+albedo (9.05) and every face restorer (8.6–8.9), with no training. The biggest wins: **low light 16.9 → 8.4**,
+**noise 11.5 → 7.3**, **haze 11.8 → 8.7**. TRUST has the best skin tone (4.1°).
+
+### Where the remaining error comes from: placement, not lighting"""),
+        code(r'''vals = {"photo on the TRUE scan,\nTRUE camera (ceiling)": 4.59, "our colour\n(through SMIRK)": 7.37, "photo pasted\n(through SMIRK)": 7.41}
+fig, ax = plt.subplots(figsize=(9, 3.4))
+ax.barh(list(vals), list(vals.values()), color=["#55a868", "#3b6fd8", "#bbb"]); ax.invert_yaxis()
+for i, v in enumerate(vals.values()): ax.text(v + .05, i, f"{v:.2f}", va="center")
+ax.set_xlabel("ΔE on CLEAN photos"); ax.set_title("Same photo, same pixels: the gap is where SMIRK puts the face in the photo")
+plt.tight_layout(); pt.save(fig, "a_ceiling"); plt.show()'''),
+        md("""Pasting the **same clean photo** onto the **true scan with the true camera** scores 4.59; through SMIRK it scores
+7.41. Nothing about light or damage differs, only **where the face is placed**: a lip pixel lands on skin, a brow
+pixel on the eyelid. *Geometry error becomes colour error.* So the next gain in colour comes from better placement
+(Stage 1), not from more lighting tricks.
+
+## 6 · What we tried that did not help
+
+| Idea | Result | Why |
+|---|---|---|
+| **De-lighting** (remove the photo's light) | worse everywhere | the answer key keeps the studio light |
+| **Re-lighting** to the studio light | worse (6.9 → 7.6 on the tuning person) | even a perfect smooth light fix gains only 0.2 |
+| **Face restorer + our method** | worse (7.9 → 8.4–8.6) | restorers invent skin texture that is not the person's |
+| **Corrected (more accurate) SMIRK mesh** | only +0.06 better | 0.04 mm closer is too small to move pixels |
+
+## 7 · Wrinkles: do DECA and EMOCA draw this person's wrinkles?
+
+Wrinkles (2–3 mm creases) are too small for the ~5,000-point mesh, so they are a **displacement map**: a UV image
+that pushes each point in or out along the surface. DECA (and EMOCA, which uses DECA's decoder) predict one.
+**Answer key:** the raw high-detail scan's offset from the smooth scan surface. **Score:** correlation
+(1 = same pattern, 0 = unrelated).
+
+**First, can the measure see real wrinkles at all?** Two scans of the *same* person (different expressions) agree at
+**0.24**; scans of *different* people at **0.03**. Yes, it sees person-specific skin."""),
+        code(r'''S = D["summary"]["wrinkles"]
+fig, ax = plt.subplots(figsize=(9, 3.4))
+lab = ["scan vs same person", "scan vs other people", "DECA vs own scan", "DECA vs others", "EMOCA vs own scan", "EMOCA vs others"]
+val = [S["scan_same_person"], S["scan_other_people"], S["deca_own"], S["deca_other"], S["emoca_own"], S["emoca_other"]]
+ax.barh(lab, val, color=["#55a868", "#a1d99b", "#4c72b0", "#9ecae1", "#dd8452", "#fdd0a2"]); ax.invert_yaxis()
+for i, v in enumerate(val): ax.text(max(v, 0) + .004, i, f"{v:.3f}", va="center")
+ax.set_xlabel("correlation with the real skin detail"); ax.set_title("Wrinkle score: real scans agree, the models don't")
+plt.tight_layout(); pt.save(fig, "a_wrinkle_scores"); plt.show()
+fig = plt.figure(figsize=(12, 4)); plt.imshow(Image.open(A / "wrinkles" / "344_19.png")); plt.axis("off")
+plt.title("344 · brow raise: real skin detail vs DECA and EMOCA (bright = above the smooth surface)"); plt.show()'''),
+        md("""DECA and EMOCA score ≈ 0 against the person's own scan, the same as against strangers: they draw **plausible,
+generic folds**, not this person's wrinkles. (Caveat: SMIRK's face sits ~1 mm off the real one, which can blur a
+2–3 mm match; the next test puts the wrinkle maps on the true scan.)
+
+## 8 · Summary, limits and what we claim
+
+**Claim:** *Appearance under real damage: a benchmark and a training-free baseline.*
+* A **per-point colour scoring protocol** against real scan textures (ΔE, skin tone, stability).
+* A **multi-source benchmark** on 3,096 real photos: pasted photo, DECA, TRUST, three face restorers.
+* A **training-free colour method** that beats every source under damage (7.93 vs 8.93).
+* Two measured findings: **placement, not lighting, is the main colour error**; **off-the-shelf wrinkle models are
+  not person-specific**.
+
+**Limits to state honestly:**
+* No trained appearance model yet.
+* 3 of 7 pass gates fail: damaged ΔE 7.93 vs the 7.5 target, stability (drift), skin tone 5.6° vs 5°.
+* 131 photos had no mesh (SMIRK found no face).
+* Person 325 was used to tune the thresholds and is still inside the test numbers; a re-score without 325 is pending."""),
+    ]
+
+
 BUILDERS = {"dataset": ("01_dataset_and_damages.ipynb", nb_dataset), "models": ("02_models_and_damage.ipynb", nb_models),
-            "vits": ("03_vits.ipynb", nb_vits), "benchmark": ("04_benchmark.ipynb", nb_benchmark)}
+            "vits": ("03_vits.ipynb", nb_vits), "benchmark": ("04_benchmark.ipynb", nb_benchmark),
+            "appearance": ("05_appearance.ipynb", nb_appearance)}
 
 if __name__ == "__main__":
     for k in (sys.argv[1:] or list(BUILDERS)):

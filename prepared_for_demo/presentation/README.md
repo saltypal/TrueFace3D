@@ -10,7 +10,8 @@ Only subjects 340 and 344 are shown with photos. Figures go to `figures/` (git-i
 | ~5 min | The five models: pipeline, codes, mesh step by step, final mesh (DECA also skin colour + light), then each model's damage result | `02_models_and_damage.ipynb` | DECA lead · EMOCA, MICA teammate 1 · HRN, SMIRK teammate 2 |
 | | RealDenseFace ViT-S (reported apart) | `03_vits.ipynb` | unassigned |
 | | Benchmark: overall, SMIRK highlighted, per model, growth, regions, failures | `04_benchmark.ipynb` | lead |
+| | Appearance: albedo vs texture, answer key, ΔE, sources, our training-free colour, results, wrinkles, limits | `05_appearance.ipynb` | lead |
 | | Prior/code corrector (on hold: built in another chat) | — | lead |
 | | Online UI (meshes for any photo and damage) | explorer | lead |
 
-Appearance notebooks are on hold. The previous five notebooks are in `../archive/presentation_v1/` (not maintained).
+Detailed appearance notebooks (06–10, incl. 10: how DECA works from zero) are in `../appearance/`; plain-language guide: `docs/appearance/00_how_appearance_works.md`. The previous five notebooks are in `../archive/presentation_v1/` (not maintained).

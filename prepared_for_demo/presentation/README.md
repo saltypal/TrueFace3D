@@ -1,16 +1,15 @@
 # Presentation notebooks (v2, 30-minute talk)
 
-Built by `prepared_for_demo/builders/make_presentation_v2.py`; plots and damage reports in `prepared_for_demo/present_tools.py`.
+Built by `prepared_for_demo/builders/make_presentation_v2.py`; plots and damage results in `prepared_for_demo/present_tools.py`.
 Only subjects 340 and 344 are shown with photos. Figures go to `figures/` (git-ignored).
 
 | Time | Part | Notebook | Presenter |
 |---|---|---|---|
 | 5 min | Project poster | (poster, later) | lead |
 | 3 min | Dataset, how parametric reconstruction works, the 14 × 3 damages | `01_dataset_and_damages.ipynb` | lead |
-| ~5 min | DECA: architecture, crop, codes, mesh step by step, DECA detail, DECA albedo vs TRUST, damage results | `02_deca.ipynb` | lead |
-| | EMOCA, MICA, HRN, SMIRK: short explanation + one compact damage result each | `03_emoca_mica_hrn_smirk.ipynb` | teammate 1 (EMOCA, MICA), teammate 2 (HRN, SMIRK) |
-| | RealDenseFace ViT-S (reported apart) | `04_vits.ipynb` | unassigned |
-| | Benchmark: overall, SMIRK highlighted, per model, growth, regions, failures | `05_benchmark.ipynb` | lead |
+| ~5 min | The five models: pipeline, codes, mesh step by step, final mesh (DECA also skin colour + light), then each model's damage result | `02_models_and_damage.ipynb` | DECA lead · EMOCA, MICA teammate 1 · HRN, SMIRK teammate 2 |
+| | RealDenseFace ViT-S (reported apart) | `03_vits.ipynb` | unassigned |
+| | Benchmark: overall, SMIRK highlighted, per model, growth, regions, failures | `04_benchmark.ipynb` | lead |
 | | Prior/code corrector (on hold: built in another chat) | — | lead |
 | | Online UI (meshes for any photo and damage) | explorer | lead |
 

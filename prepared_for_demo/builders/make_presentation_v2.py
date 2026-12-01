@@ -1,6 +1,6 @@
 """Presentation v2 (30-minute talk): dataset + damages, one notebook per model, one benchmark notebook.
 
-    .venv-linux/bin/python prepared_for_demo/builders/make_presentation_v2.py [dataset deca four vits benchmark]
+    .venv-linux/bin/python prepared_for_demo/builders/make_presentation_v2.py [dataset models vits benchmark]
 
 Reuses the cells of make_presentation.py (v1) where they already exist; each model notebook ends with graph-only
 damage results (present_tools.damage_report). Corrector and appearance notebooks are on hold.
@@ -35,8 +35,8 @@ gives us that. We damage each photo 42 ways, run every model, and measure the me
 | Talk part | Notebook |
 |---|---|
 | Dataset, how reconstruction works, the damages | **1 (this one)** |
-| The models, each with its damage results | 2 DECA · 3 EMOCA, MICA, HRN, SMIRK · 4 ViT-S |
-| Benchmark: all models compared, overall and by face region | 5 |""")
+| The five models, each with its damage results | 2 (DECA, EMOCA, MICA, HRN, SMIRK) · 3 ViT-S |
+| Benchmark: all models compared, overall and by face region | 4 |""")
     basics = [
         md(r"""## 5 · How a parametric model turns a photo into a mesh (the idea every model shares)
 
@@ -243,7 +243,7 @@ distorted. So it is reported apart from the five main models and not used for co
 
 def nb_vits():
     return [
-        md(f"""# 4 · ViT-S (RealDenseFace)
+        md(f"""# 3 · ViT-S (RealDenseFace)
 
 **Presenter:** {PRESENTER['vits']}. Same input: subject 344, neutral, front, clean.
 
@@ -283,7 +283,7 @@ are missing; the increase is therefore optimistic. That is why ViT-S is shown bu
 # =====================================================================================================
 def nb_benchmark():
     c3 = mp.nb3()
-    intro = md("""# 5 · Benchmark: how much does damage hurt each model, and where on the face?
+    intro = md("""# 4 · Benchmark: how much does damage hurt each model, and where on the face?
 
 **Setup:** 6 test people × 4 expressions × 3 views = **72 photos**, each in **43 versions** → 3,096 images per model,
 5 models ≈ 15,500 meshes, each aligned to its real scan (7 landmarks + ICP, rotation/shift/scale only).
@@ -350,7 +350,7 @@ fig, ax = plt.subplots(figsize=(14, 4))
 t.rename(columns=pt.NAMES).plot.bar(ax=ax, color=C5, width=.8); ax.set_ylabel("% of photos with no mesh")
 ax.set_title("No mesh (face not found), per damage"); plt.tight_layout(); pt.save(fig, "v2_failures"); plt.show()''')]
     vits = md("""**ViT-S (RealDenseFace)** is not in these comparisons: 39% of its meshes are flat (its solver expects a much wider
-camera angle than FaceScape's), so it is shown separately in notebook 4.""")
+camera angle than FaceScape's), so it is shown separately in notebook 3.""")
     return ([intro, c3[1], c3[2], c3[3], c3[4], md("## 1 · Overall: accuracy on clean photos and robustness under damage"), c3[8], c3[10]]
             + smirk + per_model + [md("## 4 · How the error grows with damage strength"), c3[11],
                                    md("## 5 · Where on the face (REALY regions + eyes)\nThe regions are drawn once on the scan layout, so they cover the same anatomy for every person."),
@@ -373,34 +373,38 @@ ax.set_xlabel("clean error (mm) → less accurate"); ax.set_ylabel("average incr
 ax.set_title("accuracy vs robustness (best = bottom-left)"); plt.tight_layout(); pt.save(fig, "b_four_scatter"); plt.show()'''
 
 
-def nb_four():
-    head = md("""# 3 · EMOCA, MICA, HRN and SMIRK: how each works, and how each copes with damage
+def nb_models():
+    head = md("""# 2 · The five models: how each builds a 3D face, and how each copes with damage
 
-**Presenters:** EMOCA + MICA teammate 1 · HRN + SMIRK teammate 2. Same input for all: **subject 344, neutral, front,
-clean** (DECA, notebook 2, is the reference). For each model: the idea in one paragraph, its pipeline, the codes it
-predicted, its final mesh against the real scan, and **one compact damage result** (all 72 test photos × 42 damaged
-versions).
+**Presenters:** DECA lead · EMOCA + MICA teammate 1 · HRN + SMIRK teammate 2. Same input for every model: **subject
+344, neutral, front, clean**. For each model: its pipeline, the codes it predicted, the mesh built step by step, its
+final mesh against the real scan (DECA also: its skin colour and light), then **its damage result in one figure**
+(all 72 test photos × 42 damaged versions).
 
 | Year | Model | Face model | In one line |
 |---|---|---|---|
+| 2021 | **DECA** | FLAME | one ResNet-50 predicts every code at once (shape, expression, pose, camera, skin colour, light) |
 | 2022 | **EMOCA v2** | FLAME | DECA + a second network just for expression (emotion-aware) |
 | 2022 | **MICA** | FLAME | identity only, from a face-recognition code; metric, always neutral |
 | 2023 | **HRN** | BFM | coarse BFM face + UV deformation + UV displacement (coarse to fine) |
 | 2024 | **SMIRK** | FLAME | three small encoders + neural-renderer training; faithful expressions |""")
-    cells = [head, code(SETUP + PRELUDE)]
-    for m in ["emoca", "mica", "hrn", "smirk"]:
-        sec = mp.model_section(m)            # [title md, pipeline, codes, steps, final]
-        cells += [sec[0], code(f'pt.illustrate("{m}")'), md(f"#### {pt_name(m)} under damage"), code(f'pt.damage_brief("{m}")')]
-    cells += [md("---\n## The four (and DECA) side by side"), code(FOUR_SUMMARY),
+    c0 = mp.nb0()
+    cells = [head, code(SETUP + r'''
+PHOTO = pt.photo(344, 1, "front")
+plt.figure(figsize=(4, 4)); plt.imshow(PHOTO); plt.axis("off"); plt.title("input: 344 · neutral · front · clean"); plt.show()''')]
+    for m in ["deca", "emoca", "mica", "hrn", "smirk"]:
+        sec = mp.model_section(m)            # [title md, pipeline, codes, steps, final]; DECA's cells define z, crop, F, DECA_V
+        cells += sec[:4] + ([c0[18], c0[19]] if m == "deca" else []) + sec[4:]
+        cells += [md(f"#### {pt_name(m)} under damage"), code(f'pt.damage_brief("{m}")')]
+    cells += [md("---\n## All five side by side"), code(FOUR_SUMMARY),
               md("""**Take-away:** MICA and EMOCA lean on a prior (a face-recognition code, DECA's identity), so they barely move under
 damage; HRN and SMIRK follow the pixels closely, which makes them precise on clean photos and the most hurt by bad
-ones. SMIRK is hurt most, which is why our corrector targets it (benchmark, notebook 5).""")]
+ones. SMIRK is hurt most, which is why our corrector targets it (benchmark, notebook 4).""")]
     return cells
 
 
-BUILDERS = {"dataset": ("01_dataset_and_damages.ipynb", nb_dataset), "deca": ("02_deca.ipynb", lambda: nb_model("deca")),
-            "four": ("03_emoca_mica_hrn_smirk.ipynb", nb_four), "vits": ("04_vits.ipynb", nb_vits),
-            "benchmark": ("05_benchmark.ipynb", nb_benchmark)}
+BUILDERS = {"dataset": ("01_dataset_and_damages.ipynb", nb_dataset), "models": ("02_models_and_damage.ipynb", nb_models),
+            "vits": ("03_vits.ipynb", nb_vits), "benchmark": ("04_benchmark.ipynb", nb_benchmark)}
 
 if __name__ == "__main__":
     for k in (sys.argv[1:] or list(BUILDERS)):

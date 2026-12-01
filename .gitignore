@@ -62,3 +62,6 @@ prepared_for_demo/renders/
 prepared_for_demo/viewer/cache/
 prepared_for_demo/viewer/appearance/
 prepared_for_demo/presentation/figures/
+
+# report build outputs (figures show FaceScape faces; documents are built locally)
+report/

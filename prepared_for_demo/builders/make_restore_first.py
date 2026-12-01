@@ -1,6 +1,6 @@
 """Generate prepared_for_demo/restore_first.ipynb: does restoring the photo first help SMIRK, against the real scan?
 
-    .venv-linux/bin/python prepared_for_demo/make_restore_first.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_restore_first.py
     TRUEFACE3D_NO_BROWSER=1 .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace \
         prepared_for_demo/restore_first.ipynb
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -42,7 +42,7 @@ on CPU.
 4. restorer → SMIRK → corrector (note: the corrector was trained on unrestored photos)"""),
         code('''import sys, json
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parents[1]))
 import numpy as np, pandas as pd, matplotlib.pyplot as plt, cv2
 from IPython.display import display, Markdown
 import demo_tools as d, results_tools as rt
@@ -169,4 +169,4 @@ display(Markdown("\\n\\n".join(lines)))'''),
 
 
 if __name__ == "__main__":
-    print(save(HERE / "restore_first.ipynb", cells()))
+    print(save(HERE / "archive" / "notebooks" / "restore_first.ipynb", cells()))

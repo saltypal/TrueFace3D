@@ -1,8 +1,8 @@
-"""Generate prepared_for_demo/region_aware_evaluation.ipynb: where on the face does degradation hurt?
+"""Generate prepared_for_demo/archive/notebooks/region_aware_evaluation.ipynb: where on the face does degradation hurt?
 
-    .venv-linux/bin/python prepared_for_demo/make_region_aware.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_region_aware.py
     TRUEFACE3D_NO_BROWSER=1 .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace \
-        --ExecutePreprocessor.timeout=7200 prepared_for_demo/region_aware_evaluation.ipynb
+        --ExecutePreprocessor.timeout=7200 prepared_for_demo/archive/notebooks/region_aware_evaluation.ipynb
 
 Regions and protocol follow REALY (Chai et al., ECCV 2022): nose, mouth, forehead, cheeks, each also aligned on its
 own (region-wise ICP). Results are cached in /mnt/DataBunker/demo_cache/regions_344.csv (delete it to recompute).
@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -44,7 +44,7 @@ alignment is pulled by the cheeks, the nose error grows. So each region is score
 types. DECA, EMOCA, MICA, SMIRK on the front view; ViT-S on the 45 deg left view (most of its front views are flat)."""),
         code('''import sys
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parents[1]))
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 from concurrent.futures import ProcessPoolExecutor
 from IPython.display import display
@@ -146,4 +146,4 @@ print("\\nCaveat: one person, 4 expressions, one view per model; a direction for
 
 
 if __name__ == "__main__":
-    print(save(HERE / "region_aware_evaluation.ipynb", cells()))
+    print(save(HERE / "archive" / "notebooks" / "region_aware_evaluation.ipynb", cells()))

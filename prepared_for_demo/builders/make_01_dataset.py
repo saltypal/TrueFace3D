@@ -1,7 +1,7 @@
-"""Generate prepared_for_demo/01_dataset_explained.ipynb (run, then open in Jupyter / VS Code).
+"""Generate prepared_for_demo/archive/notebooks/01_dataset_explained.ipynb (run, then open in Jupyter / VS Code).
 
-    .venv-linux/bin/python prepared_for_demo/make_01_dataset.py
-    .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace prepared_for_demo/01_dataset_explained.ipynb
+    .venv-linux/bin/python prepared_for_demo/builders/make_01_dataset.py
+    .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace prepared_for_demo/archive/notebooks/01_dataset_explained.ipynb
 
 Executed copies show FaceScape photos, so they stay local (git-ignored). Only subjects 340 and 344 are shown.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -32,7 +32,7 @@ she is the face of every figure; only subjects 340 and 344 may be shown outside 
 Drag to rotate, right-drag to pan, scroll to zoom."""),
         code('''import sys, json
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))          # prepared_for_demo/
+sys.path.insert(0, str(Path.cwd().parents[1]))          # prepared_for_demo/
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 import demo_tools as d
 from src.robustness.profiles import PROFILES
@@ -206,4 +206,4 @@ more off. The number under each mesh is that photo's scan error. The same layout
 
 
 if __name__ == "__main__":
-    print(save(HERE / "01_dataset_explained.ipynb", cells()))
+    print(save(HERE / "archive" / "notebooks" / "01_dataset_explained.ipynb", cells()))

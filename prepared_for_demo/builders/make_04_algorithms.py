@@ -1,6 +1,6 @@
-"""Generate one "how does it work" notebook per algorithm: prepared_for_demo/04_<model>_how_it_works.ipynb.
+"""Generate one "how does it work" notebook per algorithm: prepared_for_demo/archive/notebooks/04_<model>_how_it_works.ipynb.
 
-    .venv-linux/bin/python prepared_for_demo/make_04_algorithms.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_04_algorithms.py
 
 Each notebook: the idea, the pipeline (module -> input -> output), the real modules with parameter counts read from
 the checkpoint, then the model run step by step on a demo photo from prepared_for_demo/demo_images/
@@ -13,7 +13,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -121,7 +121,7 @@ def cells(model):
 > **[Add your architecture diagram here]**"""),
         code(f'''import sys, json, subprocess
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parents[1]))
 import numpy as np, pandas as pd, matplotlib.pyplot as plt, torch
 import demo_tools as d
 MODEL, CKPT = "{model}", Path("{i['ckpt']}")'''),
@@ -242,4 +242,4 @@ See `02_{model}_degradations.ipynb` for the full tour on subject 344 and the num
 
 if __name__ == "__main__":
     for m in (sys.argv[1:] or list(INFO)):
-        print(save(HERE / f"04_{m}_how_it_works.ipynb", cells(m)))
+        print(save(HERE / "archive" / "notebooks" / f"04_{m}_how_it_works.ipynb", cells(m)))

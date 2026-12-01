@@ -1,6 +1,6 @@
 """Build the five presentation notebooks in prepared_for_demo/presentation/.
 
-    .venv-linux/bin/python prepared_for_demo/make_presentation.py [0 1 2 3 4]
+    .venv-linux/bin/python prepared_for_demo/builders/make_presentation.py [0 1 2 3 4]
 
 0 dataset, 1 how each model builds a mesh, 2 the damages, 3 the benchmark, 4 the SMIRK corrector.
 Plots come from present_tools.py; every number is read from the score files when the notebook runs.
@@ -11,11 +11,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
-OUT = HERE / "presentation"
+OUT = HERE / "archive" / "presentation_v1"          # superseded by make_presentation_v2.py
 
 SETUP = '''import sys, json, warnings
 from pathlib import Path

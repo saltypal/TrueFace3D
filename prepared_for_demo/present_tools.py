@@ -326,3 +326,161 @@ def aligned_item(model, folder, image_id, condition, vmax=5.0):
     over = mask[topo["faces"][tri]].all(1) & (dd < 15)
     va, f, used = d.face_region(va, np.asarray(pf), over)
     return {"vertices": va, "faces": f, "colors": heat(dd[used], vmax), "mean_mm": float(dist.mean())}
+
+
+# ------------------------------------------------------------------ per-model damage report (graphs only, v2 notebooks)
+REGIONS = ["forehead", "nose", "mouth", "cheeks", "eyes"]
+COL["vits"] = "#8172b3"; NAMES["vits"] = "ViT-S (RealDenseFace)"; YEAR["vits"] = 2025
+
+
+@functools.lru_cache(maxsize=1)
+def bench():
+    """Every posed score (5 models + ViT-S), region scores, movement vs own clean mesh, fit failures."""
+    import glob
+    import pandas as pd
+    from src.robustness.profiles import PROFILES
+    S = rt.load_scores(); P = S[S.protocol == "posed"]
+    V = rt.load_vits(); V = V[V.protocol == "posed"]
+    P = pd.concat([P, V[[c for c in P.columns if c in V.columns]]], ignore_index=True)
+    R = pd.concat([pd.read_csv(p) for p in sorted(glob.glob(str(rt.KAGGLE / "k16_scores/tf3d-k16-score-reg*-s*/scores_*.csv")))], ignore_index=True)
+    R = R[(R.protocol == "posed") & (R.score_status == "success")].drop_duplicates(["model", "image_id", "condition"])
+    bad = set(zip(V.image_id[~V.valid], V.condition[~V.valid]))
+    R = R[~((R.model == "vits").to_numpy() & np.array([(i, c) in bad for i, c in zip(R.image_id, R.condition)], bool))]
+    SC = pd.read_csv(rt.LOCAL / "self_compare.csv"); SC = SC[SC.status == "ok"]
+    F = rt.load_fits()
+    fail = F.groupby("model").fit_status.apply(lambda x: 100 * (x != "success").mean()).to_dict()
+    fail["vits"] = 100 * (V.score_status != "success").mean()       # no mesh, flat mesh or wrong box
+    return dict(P=P, R=R, SC=SC, fail=fail, PN={p: PROFILES[p].name.replace("_", " ") for p in PROFILES}, PROF=list(PROFILES))
+
+
+def own_pairs(m):
+    """This model's damaged photos with the same photo's clean score (its own pairs, not the 5-model common set)."""
+    B = bench(); ok = B["P"][(B["P"].model == m) & (B["P"].score_status == "success")].copy()
+    clean = ok[ok.condition == "clean"].set_index("image_id").mean_mm
+    ok["clean_mm"] = ok.image_id.map(clean); ok = ok.dropna(subset=["clean_mm"])
+    ok["delta_mm"] = ok.mean_mm - ok.clean_mm
+    ok["profile"] = np.where(ok.condition == "clean", "clean", ok.condition.str.split("_").str[0])
+    ok["severity"] = np.where(ok.condition == "clean", 0, ok.condition.str[-1]).astype(int)
+    return ok
+
+
+def damage_report(m):
+    """Three figures + a summary for one model: how its scan error changes under damage and where it lands."""
+    import pandas as pd
+    from IPython.display import Markdown, display
+    B = bench(); PN, PROF = B["PN"], B["PROF"]; c = COL[m]; name = NAMES[m]
+    T = own_pairs(m); D = T[T.condition != "clean"]; Cl = T[T.condition == "clean"]
+    clean_mu = Cl.mean_mm.mean()
+    shades = [plt.matplotlib.colors.to_rgba(c, a) for a in (0.35, 0.65, 1.0)]
+
+    # 1 · the error, version by version, and its distribution
+    fig, ax = plt.subplots(1, 3, figsize=(19, 4.6), gridspec_kw=dict(width_ratios=[2.2, 1.6, 1.2]))
+    G = D.groupby(["profile", "severity"]).mean_mm.mean()
+    x = np.arange(len(PROF))
+    for k in (1, 2, 3):
+        yk = [G.get((p, k), np.nan) for p in PROF]
+        ax[0].bar(x + (k - 2) * 0.27, yk, 0.27, color=shades[k - 1], label=f"severity {k}")
+        for i, v in enumerate(yk):
+            if not np.isfinite(v): ax[0].text(i + (k - 2) * 0.27, clean_mu, "no mesh", rotation=90, ha="center", va="bottom", fontsize=7, color="#c0392b")
+    ax[0].axhline(clean_mu, color="k", ls="--", lw=1.2); ax[0].text(len(PROF) - .5, clean_mu, f" clean {clean_mu:.2f} mm", va="bottom", ha="right")
+    ax[0].set_xticks(x, PROF); ax[0].set_ylabel("mean scan error (mm)"); ax[0].legend(fontsize=8, ncol=3, loc="upper left")
+    lo = min(G.min(), clean_mu); ax[0].set_ylim(lo * 0.92, G.max() * 1.04)
+    ax[0].set_title(f"{name}: scan error on every damaged version (all test photos)")
+    s344 = T[T.image_id.str.startswith("344")].groupby("condition").mean_mm.mean()
+    conds = ["clean"] + [f"{p}_s{k}" for p in PROF for k in (1, 2, 3)]
+    y = s344.reindex(conds).to_numpy()
+    ax[1].plot(range(len(conds)), y, "-o", ms=3, color=c); ax[1].axhline(y[0], color="k", ls="--", lw=1)
+    for i in range(1, len(conds), 3): ax[1].axvspan(i - .5, i + 2.5, color="#f2f2f2" if (i // 3) % 2 else "white", zorder=0)
+    ax[1].set_xticks(range(2, len(conds), 3), PROF, fontsize=8, rotation=90); ax[1].set_ylabel("scan error (mm)")
+    ax[1].set_title("subject 344 (her 12 photos): error per version")
+    bins = np.linspace(0, np.percentile(T.mean_mm, 99.5), 50)
+    ax[2].hist(D.mean_mm, bins=bins, color=c, alpha=.55, label=f"damaged ({len(D):,})", density=True)
+    ax[2].hist(Cl.mean_mm, bins=bins, histtype="step", lw=2.2, color="k", label=f"clean ({len(Cl)})", density=True)
+    ax[2].axvline(clean_mu, color="k", lw=1); ax[2].axvline(D.mean_mm.mean(), color=c, lw=2)
+    ax[2].set_xlabel("scan error (mm)"); ax[2].set_ylabel("share of photos"); ax[2].legend(fontsize=8)
+    ax[2].set_title("distribution: clean vs damaged")
+    plt.tight_layout(); save(fig, f"m_{m}_error"); plt.show()
+
+    # 2 · which damage hurts most, and how it grows
+    inc = D.groupby("profile").delta_mm.mean().reindex(PROF).sort_values()
+    top = list(inc.index[::-1][:3])
+    fig, ax = plt.subplots(1, 3, figsize=(19, 4.8), gridspec_kw=dict(width_ratios=[1.3, 1.2, 1.2]))
+    ax[0].barh([f"{p} {PN[p]}" for p in inc.index], inc.values, color=["#c0392b" if p in top else c for p in inc.index])
+    ax[0].axvline(0, color="k", lw=.6); ax[0].set_xlabel("extra scan error vs the same clean photo (mm)")
+    ax[0].set_title("damage-induced increase, per damage (red = the 3 worst)")
+    for p in top:
+        g = D[D.profile == p].groupby("severity").delta_mm.mean()
+        ax[1].plot([0, 1, 2, 3], [0] + [g.get(k, np.nan) for k in (1, 2, 3)], "-o", lw=2, label=f"{p} {PN[p]}")
+    ax[1].plot([0, 1, 2, 3], [0] + [D[D.severity == k].delta_mm.mean() for k in (1, 2, 3)], "k--", label="all damages")
+    ax[1].set_xticks([0, 1, 2, 3], ["clean", "s1", "s2", "s3"]); ax[1].legend(fontsize=8); ax[1].set_ylabel("increase (mm)")
+    ax[1].set_title("growth with strength: the 3 worst damages"); ax[1].axhline(0, color="k", lw=.5)
+    b = np.linspace(-1, 2, 61)
+    ax[2].hist(D.delta_mm.clip(-1, 2), bins=b, color=c, alpha=.8); ax[2].axvline(0, color="k", lw=.8)
+    worse = 100 * (D.delta_mm > 0).mean(); big = 100 * (D.delta_mm > 0.5).mean()
+    ax[2].set_yscale("log"); ax[2].set_xlabel("increase (mm), every damaged photo"); ax[2].set_ylabel("photos (log)")
+    ax[2].set_title(f"{worse:.0f}% of damaged photos get worse, {big:.1f}% by > 0.5 mm")
+    plt.tight_layout(); save(fig, f"m_{m}_damages"); plt.show()
+
+    # 3 · where on the face
+    R = B["R"][B["R"].model == m]
+    have_reg = len(R) > 0
+    mv = B["SC"][B["SC"].model == m]
+    fig, ax = plt.subplots(1, 2, figsize=(15, 4.2))
+    if have_reg:
+        cr = R[R.condition == "clean"].set_index("image_id")
+        dr = R[R.condition != "clean"]
+        reg_inc = pd.Series({r: (dr[f"g_{r}"].to_numpy() - cr[f"g_{r}"].reindex(dr.image_id).to_numpy()) for r in REGIONS}).map(np.nanmean)
+        ax[0].bar(REGIONS, reg_inc.values, color=[RCOL[r] for r in REGIONS], edgecolor=["k" if r == reg_inc.idxmax() else "none" for r in REGIONS], lw=2)
+        for i, v in enumerate(reg_inc.values): ax[0].text(i, v, f"{v:+.3f}", ha="center", va="bottom")
+        ax[0].set_ylabel("increase vs clean (mm)"); ax[0].set_title("where the extra scan error lands (REALY regions + eyes)")
+        ax[0].axhline(0, color="k", lw=.5)
+    else:
+        ax[0].text(.5, .5, "no region scores", ha="center"); ax[0].axis("off"); reg_inc = None
+    if len(mv):
+        mr = mv[[f"s_{r}" for r in REGIONS]].mean(); mr.index = REGIONS
+        ax[1].bar(REGIONS, mr.values, color=[RCOL[r] for r in REGIONS])
+        for i, v in enumerate(mr.values): ax[1].text(i, v, f"{v:.2f}", ha="center", va="bottom")
+        ax[1].set_ylabel("mm"); ax[1].set_title("average movement per region vs its own clean mesh, all damages")
+    else:
+        ax[1].text(.5, .5, "movement vs own clean mesh: FLAME models only\n(HRN uses another mesh layout)", ha="center", va="center"); ax[1].axis("off")
+    plt.tight_layout(); save(fig, f"m_{m}_regions"); plt.show()
+
+    lines = [f"**{name} under damage, in numbers** (its own clean/damaged pairs; the 5-model comparison on one common photo set is in the benchmark notebook)",
+             "", "| | |", "|---|---|",
+             f"| clean scan error | **{clean_mu:.2f} mm** over {len(Cl)} clean photos |",
+             f"| damaged scan error | {D.mean_mm.mean():.2f} mm over {len(D):,} damaged photos |",
+             f"| average damage-induced increase | **{D.delta_mm.mean():+.3f} mm** ({100 * D.delta_mm.mean() / clean_mu:.1f}% of clean) |",
+             f"| photos with no usable mesh | {B['fail'].get(m, float('nan')):.1f}% |",
+             f"| worst damages | " + ", ".join(f"{p} {PN[p]} ({inc[p]:+.3f})" for p in top) + " |",
+             f"| mildest damages | " + ", ".join(f"{p} {PN[p]}" for p in inc.index[:3]) + " |"]
+    if reg_inc is not None:
+        lines.append(f"| region hit hardest | **{reg_inc.idxmax()}** ({reg_inc.max():+.3f} mm) |")
+    display(Markdown("\n".join(lines)))
+
+
+def damage_brief(m):
+    """Compact damage result for one model: per-damage increase + region increase in one figure, and one line."""
+    import pandas as pd
+    from IPython.display import Markdown, display
+    B = bench(); PN, PROF = B["PN"], B["PROF"]; c = COL[m]; name = NAMES[m]
+    T = own_pairs(m); D = T[T.condition != "clean"]; clean_mu = T[T.condition == "clean"].mean_mm.mean()
+    inc = D.groupby("profile").delta_mm.mean().reindex(PROF).sort_values(); top = list(inc.index[::-1][:3])
+    R = B["R"][B["R"].model == m]
+    fig, ax = plt.subplots(1, 2, figsize=(15, 3.9), gridspec_kw=dict(width_ratios=[1.5, 1]))
+    ax[0].barh([f"{p} {PN[p]}" for p in inc.index], inc.values, color=["#c0392b" if p in top else c for p in inc.index])
+    ax[0].axvline(0, color="k", lw=.6); ax[0].set_xlabel("extra scan error vs the same clean photo (mm)"); ax[0].tick_params(axis="y", labelsize=8)
+    ax[0].set_title(f"{name}: which damage hurts (red = 3 worst)")
+    reg = None
+    if len(R):
+        cr = R[R.condition == "clean"].set_index("image_id"); dr = R[R.condition != "clean"]
+        reg = pd.Series({r: np.nanmean(dr[f"g_{r}"].to_numpy() - cr[f"g_{r}"].reindex(dr.image_id).to_numpy()) for r in REGIONS})
+        ax[1].bar(REGIONS, reg.values, color=[RCOL[r] for r in REGIONS])
+        for i, v in enumerate(reg.values): ax[1].text(i, v, f"{v:+.2f}", ha="center", va="bottom", fontsize=9)
+        ax[1].axhline(0, color="k", lw=.5); ax[1].set_title("where the extra error lands")
+    plt.suptitle(f"{name} · clean {clean_mu:.2f} mm · average increase {D.delta_mm.mean():+.3f} mm · no mesh {B['fail'].get(m, float('nan')):.1f}%",
+                 fontsize=12, fontweight="bold")
+    plt.tight_layout(); save(fig, f"b_{m}"); plt.show()
+    worse = 100 * (D.delta_mm > 0.5).mean()
+    display(Markdown(f"**In short:** {name} gets **{D.delta_mm.mean():+.3f} mm** worse on average ({100 * D.delta_mm.mean() / clean_mu:.1f}% of its clean error); "
+                     f"worst under **{', '.join(top)}**" + (f", mostly on the **{reg.idxmax()}**" if reg is not None else "") +
+                     f"; {worse:.1f}% of damaged photos get more than 0.5 mm worse."))

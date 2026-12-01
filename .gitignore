@@ -67,3 +67,8 @@ prepared_for_demo/presentation/STUDY_GUIDE.html
 
 # report build outputs (figures show FaceScape faces; documents are built locally)
 report/
+# local drafts, results and build files (not for git)
+Journal_v*.md
+experiments/
+reports/
+*.egg-info/

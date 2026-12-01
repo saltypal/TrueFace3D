@@ -5,7 +5,7 @@ removed, clean photos unchanged), per damage and strength, the three correctors 
 DECA), region-aware results, before/after meshes on subject 344, restore-first baseline, own photos, limits.
 
 Reads the shared data under /mnt/DataBunker and the helpers of the main checkout; figures are shown, not saved.
-Only subject 344 (FaceScape) and the author's own photo are shown as pictures.
+Only subject 344 (FaceScape) is shown as pictures; own photos appear as numbers only.
 
     .venv-linux/bin/python showcase/builders/make_06_corrector.py
     .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace showcase/presentation/06_corrector.ipynb
@@ -492,7 +492,7 @@ md(r"""
 # ---------------------------------------------------------------------------------------------------------- 8 own photos
 md(r"""
 ## 8 · Our own photos (no scan)
-Six photos taken outside the lab (phones, different light, different people), damaged with SMIRK's five worst damages
+Photos taken outside the lab (phones, different light, different people), damaged with SMIRK's five worst damages
 at three strengths. There is no 3D scan, so the measure is **movement**: how far the damaged mesh is from SMIRK's mesh
 of the clean photo (median over face points, after similarity alignment). Lower = closer to what the clean photo gives.
 
@@ -523,26 +523,6 @@ clean_move = np.mean([dd["clean"]["corr"] for dd in IX["drift"].values() if "cle
 display(Markdown(f'''* **{len(OW)}** damaged photos with a mesh out of {n_all} (no face found on {len(IX.get("missing", []))}).
 * Movement **{m0:.2f} → {m1:.2f} mm ({100 * (m1 - m0) / m0:+.0f} %)**; better on **{(OW.corrected < OW.original).sum()} of {len(OW)}**.
 * Side effect: on the clean photos the corrector moves the mesh by {clean_move:.2f} mm on average (it was trained on FaceScape faces only).'''))
-""")
-
-md(r"""
-### One of our photos, mesh by mesh (the author's own photo; the others are shown as numbers only)
-Each mesh is coloured by how far it moved from SMIRK's mesh of the clean photo (blue = not moved, red = moved 3 mm+).
-""")
-
-code(r"""
-who = "satya"
-cases = [c for c in ("R1_s3", "C08_s3", "R2_s3") if (WILD / who / f"{c}_orig.ply").is_file()]
-fig, axs = plt.subplots(len(cases), 3, figsize=(12, 4.2 * len(cases)))
-for i, c in enumerate(cases):
-    ph = WILD / who / f"{c}.jpg"
-    if ph.is_file(): axs[i, 0].imshow(cv2.cvtColor(cv2.imread(str(ph)), cv2.COLOR_BGR2RGB))
-    axs[i, 0].axis("off"); axs[i, 0].set_title(f"{c[:-3]} {PN[c[:-3]]}, strength {c[-1]}")
-    for j, tag in enumerate(("orig", "corr")):
-        v, f, _ = rt.read_ply(WILD / who / f"{c}_{tag}.ply"); dr = np.fromfile(WILD / who / f"{c}_{tag}.drift", np.float32)
-        pt.render(axs[i, j + 1], v, f, colors=pt.heat(dr, 3.0),
-                  title=f"{'SMIRK' if tag == 'orig' else 'corrected SMIRK'}\nmedian movement {np.median(dr):.2f} mm")
-plt.tight_layout(); plt.show()
 """)
 
 # ---------------------------------------------------------------------------------------------------------- 9 limits + summary

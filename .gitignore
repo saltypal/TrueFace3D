@@ -63,3 +63,9 @@ prepared_for_demo/viewer/cache/
 prepared_for_demo/viewer/appearance/
 prepared_for_demo/presentation/figures/
 prepared_for_demo/presentation/STUDY_GUIDE.html
+
+# local drafts, results and build files (not for git)
+Journal_v*.md
+experiments/
+reports/
+*.egg-info/

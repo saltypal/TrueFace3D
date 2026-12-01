@@ -71,3 +71,8 @@ Journal_v*.md
 experiments/
 reports/
 *.egg-info/
+
+# local planning copies kept at the top level on the laptop
+HANDOFF_PRESENTATION.md
+Journal_v1_2026-11-23.md
+PLAN.md

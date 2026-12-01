@@ -2,7 +2,7 @@
 
 Status date: 2026-11-25. Faculty approved the direction. This file is the canonical research plan; it
 supersedes the structure of the local (untracked) `CHAPTER_ROADMAP.md`. Operating instructions for any new
-machine or chat are in `docs/HANDOFF.md`.
+machine or chat are in `docs/project_notes/HANDOFF.md`.
 
 Everything marked *candidate* or *hypothesis* is unverified. Do not report it as a result.
 
@@ -232,7 +232,7 @@ compound + 6 types × 3 severities = 23. Full grid = 2,070 images per model.
 
 - **Kaggle (main):** all GPU inference, refits and training. The CUDA pieces — nvdiffrast, RealDenseFace's
   FLAME solver extension and PyTorch3D — are custom-compiled for the Kaggle image (torch 2.11 + cu130,
-  Python 3.13, T4) and cached as wheels; see `docs/HANDOFF.md`.
+  Python 3.13, T4) and cached as wheels; see `docs/project_notes/HANDOFF.md`.
 - **Second laptop (1 TB, integrated graphics, no CUDA):** FaceScape download and subsetting, degradation
   generation, packaging Kaggle datasets, CPU scoring of downloaded meshes, figures and notebooks. It cannot
   run nvdiffrast, the FLAME solver CUDA extension or PyTorch3D GPU code.
@@ -241,7 +241,7 @@ compound + 6 types × 3 severities = 23. Full grid = 2,070 images per model.
 ## 8. Immediate next actions
 
 1. Read the prior-corrector result when `out_PC.zip` from Kaggle A arrives (gap-recovered table).
-2. Second laptop: clone the repo, read `docs/HANDOFF.md`, download FaceScape Information + 1 Multi-View file +
+2. Second laptop: clone the repo, read `docs/project_notes/HANDOFF.md`, download FaceScape Information + 1 Multi-View file +
    1 TU file + SVFR benchmark, write `docs/facescape_layout.md`.
 3. Write `src/data_facescape.py` and `scripts/facescape_prepare.py` against the real layout.
 4. Extend the degradation suite with tests.

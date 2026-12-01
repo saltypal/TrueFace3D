@@ -120,7 +120,7 @@ def main():
     ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args()
     import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "prepared_for_demo"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "showcase"))
     import results_tools as rt
     S = rt.load_scores()
     V = rt.load_vits()

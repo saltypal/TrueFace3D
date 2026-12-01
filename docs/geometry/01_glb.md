@@ -11,7 +11,7 @@ Open http://127.0.0.1:8765/ in Edge or Chrome. Stop the server with Ctrl+C.
 
 1. Move **Top vertex X** to 0.65. You moved one of the triangle's three points along the horizontal axis.
 2. Orbit around the triangle. Predict which coordinate will be stored when you click **Export GLB**.
-3. Move the downloaded file to `manual_tests/outputs/` if you want to keep it. Reopen it and find **Top vertex X** in the inspector. Reset to get the original triangle back.
+3. Keep the downloaded file in a local folder outside the repository if you want to keep it. Reopen it and find **Top vertex X** in the inspector. Reset to get the original triangle back.
 
 ## What the program does
 

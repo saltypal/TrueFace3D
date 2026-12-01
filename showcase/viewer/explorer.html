@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saltypal's TrueFace3D</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;600&display=swap">
+<style>
+  :root { --bg:#14161b; --panel:#1c1f26; --panel2:#242832; --text:#e6e7ea; --muted:#8f96a3; --accent:#7aa7ff;
+          --line:#2f3541; --worse:255,105,90; --better:90,200,150; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font:13px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display:grid; grid-template-rows:auto 1fr; height:100vh; overflow:hidden; }
+  header { background:var(--panel); padding:8px 14px; display:flex; gap:18px; align-items:center; flex-wrap:wrap;
+           border-bottom:1px solid var(--line); }
+  header h1 { font-size:14px; margin:0; font-weight:600; letter-spacing:.2px; }
+  /* wordmark in the style of Apple's thin product names ("iPhone 6s"): light weight, large, tight tracking */
+  h1.brand { font-family:"SF Pro Display", -apple-system, "Helvetica Neue", Inter, sans-serif; font-weight:200;
+             font-size:24px; letter-spacing:-0.03em; line-height:1; display:flex; align-items:flex-start; }
+  h1.brand sup { font-size:10px; font-weight:600; letter-spacing:.02em; color:var(--muted); margin:-2px 3px 0 0; }
+  h1.brand .n { font-weight:300; margin-left:.12em; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+  .seg button { background:none; color:var(--muted); border:0; padding:5px 11px; cursor:pointer; font:inherit; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--panel2); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  header label { color:var(--muted); display:flex; gap:5px; align-items:center; }
+  select { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
+  main { display:grid; grid-template-columns:290px 1fr; min-height:0; }
+  #left { background:var(--panel); border-right:1px solid var(--line); padding:12px; overflow-y:auto; }
+  #main-photo { width:100%; border-radius:6px; display:block; background:#000; aspect-ratio:1; object-fit:contain; }
+  #main-cap { color:var(--muted); margin:6px 0 10px; font-size:12px; }
+  #thumbs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  #thumbs figure { margin:0; cursor:pointer; border:1px solid var(--line); border-radius:6px; overflow:hidden; opacity:.75; }
+  #thumbs figure.on { border-color:var(--accent); opacity:1; }
+  #thumbs img { width:100%; display:block; aspect-ratio:1; object-fit:cover; }
+  #thumbs figcaption { font-size:11px; text-align:center; color:var(--muted); padding:2px 0; }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:16px 0 6px; font-weight:600; }
+  /* damage picker: one row per damage type, a joined 1-2-3 strength control on the right */
+  #cond-grid { display:grid; grid-template-columns:minmax(0,1fr) 92px; column-gap:8px; row-gap:3px; font-size:12px; align-items:center; }
+  #cond-grid .grp { grid-column:1 / -1; font-size:10px; text-transform:uppercase; letter-spacing:.5px; color:var(--muted);
+                    margin:10px 0 2px; padding-top:6px; border-top:1px solid var(--line); }
+  #cond-grid .hdr { display:grid; grid-template-columns:repeat(3,1fr); font-size:10px; color:var(--muted); text-align:center;
+                    margin:10px 0 2px; padding-top:6px; border-top:1px solid var(--line); }
+  #cond-grid .hdr i { font-style:normal; }
+  #cond-grid .pn { display:flex; align-items:center; gap:6px; min-width:0; color:var(--text); }
+  #cond-grid .pn .id { flex:none; width:26px; font:600 10px ui-monospace, SFMono-Regular, Menlo, monospace; color:var(--muted); }
+  #cond-grid .pn .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cond-grid .pn .dot { flex:none; width:6px; height:6px; border-radius:50%; background:#f39c34; }
+  #cond-grid .pn .ok { flex:none; color:#4cc38a; font-size:11px; font-weight:700; }
+  #cond-grid .pn.on .nm { color:var(--accent); font-weight:600; }
+  #cond-grid .seg { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  #cond-grid .seg.one { grid-template-columns:1fr; }
+  #cond-grid .seg button { background:var(--panel2); color:var(--text); border:0; border-left:1px solid var(--line);
+                           padding:3px 0; cursor:pointer; font:inherit; font-size:11.5px; }
+  #cond-grid .seg button:first-child { border-left:0; }
+  #cond-grid .seg button:hover { background:var(--line); }
+  #cond-grid .seg button.on { background:var(--accent); color:#0b0d12; font-weight:700; }
+  #cond-grid .seg button.nf { color:var(--muted);
+      background:repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.10) 3px 5px); }
+  #cond-grid .seg button.nf.on { color:#0b0d12; }
+  #condlegend { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:10px; font-size:10.5px; color:var(--muted); }
+  #condlegend .dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#f39c34; margin-right:4px; vertical-align:1px; }
+  #condlegend .ok { color:#4cc38a; font-weight:700; margin-right:3px; }
+  #condlegend .hatch { display:inline-block; width:14px; height:9px; border:1px solid var(--line); border-radius:2px; margin-right:4px;
+      vertical-align:-1px; background:repeating-linear-gradient(135deg, transparent 0 3px, rgba(255,255,255,.18) 3px 5px); }
+  #right { display:grid; grid-template-rows:56% 44%; min-height:0; }
+  #stage { position:relative; min-height:0; overflow:hidden; display:grid; grid-template-columns:1fr; }
+  #stage.split { grid-template-columns:1fr 1fr; }
+  .pane { position:relative; min-width:0; min-height:0; overflow:hidden; }
+  .pane canvas { display:block; }
+  #side { display:none; border-left:1px solid var(--line); background:#171a20; }
+  #stage.split #side { display:block; }
+  #side-head { position:absolute; top:0; left:0; right:0; padding:8px 12px; display:block; background:linear-gradient(#171a20,rgba(23,26,32,0)); z-index:2; }
+  #side-head b { font-size:13px; } #side-stats { color:var(--muted); font-size:12px; }
+  #side-close { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; cursor:pointer; padding:2px 9px; font:inherit; }
+  .label { position:absolute; transform:translate(-50%,0); background:rgba(28,31,38,.9); padding:1px 5px; max-width:110px; overflow:hidden; text-overflow:ellipsis;
+           border-radius:5px; font-size:11.5px; white-space:nowrap; pointer-events:none; text-align:center; }
+  .label small { display:block; color:var(--muted); font-size:11px; }
+  #side .label { max-width:none; }
+  #progress { position:absolute; left:12px; top:10px; width:230px; font-size:11.5px; color:var(--muted); z-index:2; }
+  #progress .bar { height:4px; background:var(--panel2); border-radius:2px; margin-top:4px; overflow:hidden; }
+  #progress .fill { height:100%; width:0; background:var(--accent); transition:width .2s; }
+  #hint { position:absolute; left:12px; bottom:8px; color:var(--muted); font-size:11.5px; z-index:2; }
+  #cbar { position:absolute; right:12px; top:10px; font-size:11px; color:var(--muted); z-index:2; }
+  #cbar .g { width:150px; height:8px; border-radius:2px; margin:3px 0;
+             background:linear-gradient(to right,#30123b,#4686fb,#1be5b5,#a4fc3c,#fbb938,#e4460a,#7a0403); }
+  #cbar .t, .cbar2 .t { display:flex; justify-content:space-between; }
+  .cbar2 { position:absolute; right:12px; bottom:10px; font-size:11px; color:var(--muted); z-index:2; }
+  .cbar2 .g { width:150px; height:8px; border-radius:2px; margin:3px 0;
+              background:linear-gradient(to right,#30123b,#4686fb,#1be5b5,#a4fc3c,#fbb938,#e4460a,#7a0403); }
+  #bottom { overflow:auto; border-top:1px solid var(--line); background:var(--panel); }
+  #tbar { padding:7px 12px; display:flex; gap:14px; align-items:center; position:sticky; top:0; left:0;
+          background:var(--panel); z-index:3; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #tbar b { font-size:13px; font-weight:600; } #tnote { color:var(--muted); font-size:12px; }
+  table { border-collapse:collapse; font-variant-numeric:tabular-nums; margin:0 6px 10px; }
+  th, td { padding:3px 6px; text-align:center; white-space:nowrap; }
+  thead th { position:sticky; top:41px; background:var(--panel); color:var(--muted); font-weight:500; z-index:2; font-size:11.5px; }
+  thead tr:first-child th { color:var(--text); font-weight:600; border-bottom:1px solid var(--line); }
+  td.name { text-align:left; color:var(--muted); padding-right:14px; }
+  td.name b { color:var(--text); font-weight:500; }
+  td.cell { cursor:pointer; min-width:46px; border-radius:3px; }
+  td.cell:hover { outline:1px solid var(--accent); }
+  td.cell.on { outline:2px solid var(--accent); }
+  th.gap, td.gap { width:10px; padding:0; }
+  .muted { color:var(--muted); }
+  #photowrap { position:relative; }
+  #overlay { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; display:none; }
+  body.reg #overlay { display:block; }
+  #reglegend { display:none; gap:8px; flex-wrap:wrap; font-size:11.5px; margin:6px 0 0; }
+  body.reg #reglegend { display:flex; } #reglegend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; }
+  #regionpanel { display:none; border-top:1px solid var(--line); padding:10px 12px 14px; }
+  body.reg #regionpanel { display:block; }
+  #regionpanel h4 { margin:0 0 4px; font-size:13px; font-weight:600; } #regionpanel p { color:var(--muted); font-size:11.5px; margin:0 0 8px; }
+  #regionpanel table { margin:0; } #regionpanel td, #regionpanel th { padding:2px 5px; font-size:11.5px; }
+  #regionpanel thead th { position:static; }
+  #headline { padding:8px 14px 2px; font-size:14px; line-height:1.5; }
+  #headline .k { font-weight:600; } #headline .sub { color:var(--muted); font-size:12.5px; }
+  .up { color:rgb(var(--worse)); } .down { color:rgb(var(--better)); }
+  td.best { font-weight:700; box-shadow:inset 0 0 0 1px rgba(255,255,255,.35); }
+  #legend { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:11.5px; }
+  #legend i { width:70px; height:8px; border-radius:2px; display:inline-block;
+              background:linear-gradient(to right,rgba(var(--better),.6),rgba(var(--better),.08),rgba(var(--worse),.08),rgba(var(--worse),.6)); }
+  details#more { color:var(--muted); } details#more summary { cursor:pointer; font-size:12px; }
+  #appearance { display:none; height:100%; } #appearance iframe { border:0; width:100%; height:100%; display:block; }
+  body.app #right > :not(#appearance) { display:none; } body.app #appearance { display:block; } body.app #right { display:block; }
+  body.app main { grid-template-columns:1fr; } body.app #left, body.app header > :not(h1):not(#env) { display:none !important; }
+  /* own photos (no scan): only SMIRK, drift from its clean-photo mesh */
+  body.wild #subj, body.wild #expr-l, body.wild #modelboxes, body.wild #clean-l, body.wild #regions-l, body.wild #tscope,
+  body.wild #tval, body.wild #tsev, body.wild #colour [data-v=gt], body.wild #scolour [data-v=gt], body.wild #regionpanel,
+  body.wild #overlay, body.wild #reglegend { display:none !important; }
+  /* table + chart side by side; SMIRK's worst damage types highlighted */
+  #tablewrap { display:flex; gap:10px; align-items:flex-start; }
+  #tscroll { flex:0 1 auto; min-width:0; overflow-x:auto; }
+  #tscroll thead th { top:0; }
+  #chartbox { flex:1; min-width:300px; max-width:620px; height:340px; position:sticky; top:46px; padding:2px 12px 8px 0; }
+  tr.weak td.name { box-shadow:inset 3px 0 0 #f39c34; background:rgba(243,156,52,.07); }
+  tr.weak td.name .wk, .pn .wk { color:#f39c34; font-size:10.5px; font-weight:600; margin-left:5px; }
+  tr.fixed td.name { box-shadow:inset 3px 0 0 #4cc38a; } tr.weak.fixed td.name { box-shadow:inset 3px 0 0 #f39c34, inset 6px 0 0 #4cc38a; }
+  td.name .fx { color:#4cc38a; font-size:10.5px; font-weight:600; margin-left:5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="brand"><sup>Saltypal's</sup><span>TrueFace</span><span class="n">3D</span></h1>
+  <div class="seg" id="env"><button data-v="1" class="on">Benchmark</button><button data-v="2">Correction</button><button data-v="4">Own photos</button><button data-v="3">Appearance</button></div>
+  <div class="seg" id="subj"></div>
+  <label id="expr-l">Expression <select id="expr"></select></label>
+  <span id="modelboxes" style="display:flex;gap:10px"></span>
+  <label id="clean-l"><input type="checkbox" id="withclean" checked> Clean row</label>
+  <label id="regions-l"><input type="checkbox" id="regions"> Regions</label>
+  <div class="seg" id="colour" title="How the meshes are coloured"><button data-v="drift" class="on">Drift from clean</button><button data-v="gt">Compare with ground truth</button><button data-v="plain">Plain surface</button></div>
+</header>
+<main>
+  <section id="left">
+    <div id="photowrap"><img id="main-photo" alt="input photo"><canvas id="overlay"></canvas></div>
+    <div id="reglegend"></div>
+    <div id="main-cap"></div>
+    <div id="thumbs"></div>
+    <h3>Damage</h3>
+    <div id="cond-grid"></div>
+    <div id="condlegend"></div>
+  </section>
+  <section id="right">
+    <div id="stage">
+      <div class="pane" id="view3d">
+        <div id="progress"><span id="ptext"></span><div class="bar"><div class="fill" id="pfill"></div></div></div>
+        <div id="cbar"><span id="cbar-t">Distance to real scan (mm)</span><div class="g"></div><div class="t"><span>0</span><span id="cbar-mid">2.5</span><span id="cbar-max">5+</span></div></div>
+        <div id="hint">Each row starts with the photo the meshes were made from. Drag to rotate, scroll to zoom, click a mesh to open it alone.</div>
+        <div id="labels"></div>
+      </div>
+      <div class="pane" id="side">
+        <div id="side-head"><div style="display:flex;justify-content:space-between;align-items:baseline"><b id="side-title"></b><button id="side-close">Close</button></div>
+          <div class="seg" id="scolour" style="margin:5px 0 4px;width:max-content"><button data-v="drift">Drift</button><button data-v="gt">Ground truth</button><button data-v="plain">Plain</button></div>
+          <div id="side-stats"></div></div>
+        <div id="side-cbar" class="cbar2"><span id="side-cbar-t"></span><div class="g"></div><div class="t"><span>0</span><span id="side-cbar-mid"></span><span id="side-cbar-max"></span></div></div>
+      </div>
+    </div>
+    <div id="bottom">
+      <div id="tbar">
+        <b id="ttitle"></b>
+        <div class="seg" id="tscope"><button data-v="photo" class="on">This photo</button><button data-v="bench">All test photos</button></div>
+        <div class="seg" id="tval"><button data-v="delta" class="on">Accuracy lost to damage</button><button data-v="self">Shape drift</button><button data-v="error">Raw error (mm)</button></div>
+        <div class="seg" id="tsev"><button data-v="1">Mild</button><button data-v="2">Medium</button><button data-v="3" class="on">Strong</button><button data-v="all">All 3</button></div>
+        <span id="legend"><span>better</span><i></i><span>worse</span></span>
+      </div>
+      <div id="headline"></div>
+      <div id="tnote" style="padding:2px 14px 6px;color:var(--muted);font-size:12px"></div>
+      <div id="tablewrap"><div id="tscroll"><table id="table"></table></div><div id="chartbox"><canvas id="chart"></canvas></div></div>
+      <div id="regionpanel"><h4 id="rp-title">Regions</h4><p id="rp-note"></p><table id="rp-table"></table></div>
+    </div>
+    <div id="appearance"><iframe src="appearance.html" title="Appearance" loading="lazy"></iframe></div>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { PLYLoader } from "three/addons/loaders/PLYLoader.js";
+
+const $ = id => document.getElementById(id);
+const st = { env: "1", s: 344, e: 3, v: "front", c: "C07_s3", models: [], opts: null, results: null,
+             scope: "photo", val: "delta", sev: "3", focus: null };
+const q = o => new URLSearchParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]))).toString();
+const loader = new PLYLoader();
+const geoCache = new Map();
+
+// ---------------------------------------------------------------- a small 3D viewport (main grid and side panel)
+function viewport(el) {
+  const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(devicePixelRatio); el.prepend(r.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(el.id === "side" ? 0x171a20 : 0x14161b);
+  const cam = new THREE.PerspectiveCamera(30, 1, 1, 100000);
+  const ctl = new OrbitControls(cam, r.domElement); ctl.enableDamping = true;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.1));
+  const key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(0.4, 0.6, 1); cam.add(key); scene.add(cam);
+  const vp = { el, r, scene, cam, ctl, meshes: [], labels: [] };
+  vp.resize = () => { const b = el.getBoundingClientRect(); if (!b.width) return; r.setSize(b.width, b.height);
+                      cam.aspect = b.width / b.height; cam.updateProjectionMatrix(); };
+  new ResizeObserver(vp.resize).observe(el);
+  vp.clear = () => { for (const m of vp.meshes) { vp.scene.remove(m); m.material.dispose(); }
+                     vp.meshes = []; for (const l of vp.labels) l.div.remove(); vp.labels = []; };
+  vp.frame = (pad = 1.02) => { const b = new THREE.Box3(); vp.meshes.forEach(m => b.expandByObject(m)); if (b.isEmpty()) return;
+    const c = new THREE.Vector3(); b.getCenter(c); const s = new THREE.Vector3(); b.getSize(s);
+    const d = Math.max(s.x / cam.aspect, s.y * 1.25) / (2 * Math.tan(THREE.MathUtils.degToRad(15))) * pad;
+    ctl.target.copy(c); cam.position.set(c.x, c.y, c.z + d + s.z); ctl.update(); };
+  return vp;
+}
+const main = viewport($("view3d")), side = viewport($("side"));
+const tmp = new THREE.Vector3();
+function tick(vp) { if (!vp.el.offsetWidth) return; vp.ctl.update(); vp.r.render(vp.scene, vp.cam);
+  const b = vp.el.getBoundingClientRect();
+  for (const l of vp.labels) { tmp.copy(l.pos).project(vp.cam);
+    l.div.style.left = `${(tmp.x * .5 + .5) * b.width}px`; l.div.style.top = `${(-tmp.y * .5 + .5) * b.height}px`; } }
+main.r.setAnimationLoop(() => { tick(main); tick(side); });
+
+async function getMesh(model, cond) {
+  const key = [model, st.s, st.e, st.v, model === "gt" ? "" : cond].join("|");
+  if (geoCache.has(key)) return geoCache.get(key);
+  const res = await fetch("/api/mesh?" + q({ m: model, s: st.s, e: st.e, v: st.v, c: cond }));
+  let out;
+  if (!res.ok) { const j = await res.json().catch(() => ({})); out = { error: j.error || "no mesh" }; }
+  else { const g = loader.parse(await res.arrayBuffer()); g.computeVertexNormals(); g.computeBoundingBox();
+         const c = new THREE.Vector3(); g.boundingBox.getCenter(c); g.translate(-c.x, -c.y, -c.z); g.computeBoundingBox(); out = { g }; }
+  geoCache.set(key, out); return out;
+}
+function material(g) { const hasC = !!g.getAttribute("color");
+  return new THREE.MeshStandardMaterial({ vertexColors: hasC, color: hasC ? 0xffffff : 0xc9b8a8, roughness: .75, side: THREE.DoubleSide }); }
+function reason(err) { return /not cached/i.test(err) ? "not cached yet" : /flat|wrong face box/i.test(err) ? "no valid mesh (flat fit)" : "no mesh: face not found"; }
+function row(cond) { return (st.results?.rows || []).find(r => r.condition === cond) || {}; }
+const pct = (a, b) => a == null || b == null || !b ? null : 100 * a / b;
+const sgn = (v, d = 0, u = "%") => v == null ? "·" : `${v > 0 ? "+" : ""}${v.toFixed(d)}${u}`;
+function caption(m, c) {
+  if (m === "gt") return "Ground-truth scan";
+  const b = baseOf(m), r = row(c), cl = row("clean")[b], v = m.endsWith("_corr") ? r[b + "_corr"] : r[b];
+  if (v == null) return "";
+  let s = `${v.toFixed(2)} mm`;
+  if (c !== "clean" && cl != null) s += ` (${sgn(pct(v - cl, cl))})`;
+  return s;
+}
+function addLabel(vp, title, sub, pos) { const div = document.createElement("div"); div.className = "label";
+  div.innerHTML = `${title}<small>${sub}</small>`; vp.el.querySelector("#labels, #side-labels")?.appendChild(div) || vp.el.appendChild(div);
+  vp.labels.push({ div, pos }); }
+
+// ---------------------------------------------------------------- drift colouring (damaged mesh vs same model's clean mesh)
+const DRIFT_MAX = 3, driftCache = new Map();
+const colourMode = () => document.querySelector("#colour .on").dataset.v;
+const driftOn = () => colourMode() === "drift";
+const baseOf = m => m.replace(/_corr$/, "");
+const mname = m => m === "gt" ? "Scan" : st.opts.names[baseOf(m)] + (m.endsWith("_corr") ? " corrected" : "");
+async function getDrift(m, c) {
+  const key = [m, st.s, st.e, st.v, c].join("|"); if (driftCache.has(key)) return driftCache.get(key);
+  const r = await fetch("/api/drift?" + q({ m, s: st.s, e: st.e, v: st.v, c }), { cache: "no-store" });
+  const out = r.ok ? new Float32Array(await r.arrayBuffer()) : null; driftCache.set(key, out); return out;
+}
+function turbo(t) { t = Math.min(Math.max(t, 0), 1);
+  const r = 0.13572138 + t * (4.6153926 + t * (-42.66032258 + t * (132.13108234 + t * (-152.94239396 + t * 59.28637943))));
+  const g = 0.09140261 + t * (2.19418839 + t * (4.84296658 + t * (-14.18503333 + t * (4.27729857 + t * 2.82956604))));
+  const b = 0.1066733 + t * (12.64194608 + t * (-60.58204836 + t * (110.36276771 + t * (-89.90310912 + t * 27.34824973))));
+  return [r, g, b].map(x => Math.min(Math.max(x, 0), 1)); }
+function driftGeo(g, d) { const h = g.clone(), col = new Float32Array(d.length * 3);
+  d.forEach((v, i) => col.set(turbo(v / DRIFT_MAX), i * 3)); h.setAttribute("color", new THREE.BufferAttribute(col, 3)); return h; }
+const plain = () => new THREE.MeshStandardMaterial({ color: 0xc9b8a8, roughness: .75, side: THREE.DoubleSide });
+function setColorbar() { const d = driftOn(); $("cbar").style.visibility = colourMode() === "plain" ? "hidden" : "visible";
+  $("cbar-t").textContent = d ? "Drift from the model's own clean mesh (mm)" : "Distance to real scan (mm)";
+  $("cbar-mid").textContent = d ? DRIFT_MAX / 2 : 2.5; $("cbar-max").textContent = (d ? DRIFT_MAX : 5) + "+"; }
+const SEV = { 1: "mild", 2: "medium", 3: "strong" };
+function condLabel(c) { return c === "clean" ? "clean" : `${pname(c)} (${SEV[c.split("_s")[1]]})`; }
+
+let loadId = 0;
+const texLoader = new THREE.TextureLoader();
+function rowsToShow() {
+  const ms = st.models.filter(m => m !== "gt");
+  if (st.env === "2") {                       // correction: damaged -> model, damaged -> corrected, clean -> model
+    const cm = ms.filter(m => CORR.includes(m));
+    if (st.c === "clean") return [{ label: "Clean input", c: "clean", ms: cm }];
+    return [{ label: "Damaged input", c: st.c, ms: cm }, { label: "Damaged input, corrected", c: st.c, ms: cm.map(m => m + "_corr") },
+            { label: "Clean input", c: "clean", ms: cm }];
+  }
+  const rows = [{ label: st.c === "clean" ? "Clean input" : "Damaged input", c: st.c, ms }];
+  if ($("withclean").checked && st.c !== "clean") rows.push({ label: "Clean input", c: "clean", ms });
+  return rows;
+}
+async function show3d() {
+  const id = ++loadId; main.clear();
+  const rows = rowsToShow(), ncol = Math.max(...rows.map(r => r.ms.length)) + 2;     // photo, scan, models
+  const jobs = [];
+  rows.forEach((R, r) => { if (r === 0) jobs.push({ m: "gt", c: R.c, r, k: 1 }); R.ms.forEach((m, i) => jobs.push({ m, c: R.c, r, k: i + 2 })); });
+  let done = 0; const prog = () => { $("ptext").textContent = done < jobs.length ? `Loading meshes ${done} of ${jobs.length} (corrected meshes take about 15 s the first time)` : "";
+    $("pfill").style.width = `${100 * done / jobs.length}%`; $("progress").style.visibility = done < jobs.length ? "visible" : "hidden"; };
+  prog();
+  const res = await Promise.all(jobs.map(j => getMesh(j.m, j.c).then(x => { done++; if (id === loadId) prog(); return x; })));
+  const drifts = await Promise.all(jobs.map((j, i) => driftOn() && j.m !== "gt" && j.c !== "clean" && res[i].g ? getDrift(j.m, j.c) : null));
+  if (id !== loadId) return;
+  setColorbar();
+  let sp = 1; res.forEach(x => { if (x.g) { const s = new THREE.Vector3(); x.g.boundingBox.getSize(s); sp = Math.max(sp, s.x * 1.15, s.y * .95); } });
+  const X = k => (k - (ncol - 1) / 2) * sp, Y = r => -r * sp * 1.32;
+  rows.forEach((R, r) => {                    // the input photo this row was reconstructed from
+    const tex = texLoader.load(photoUrl(st.v, R.c)); tex.colorSpace = THREE.SRGBColorSpace;
+    const ph = new THREE.Mesh(new THREE.PlaneGeometry(sp * .92, sp * .92), new THREE.MeshBasicMaterial({ map: tex }));
+    ph.position.set(X(0), Y(r), 0); ph.userData = { photo: true }; main.scene.add(ph); main.meshes.push(ph);
+    addLabel(main, R.label, R.c === "clean" ? "photo" : condLabel(R.c), new THREE.Vector3(X(0), Y(r) - sp * .56, 0));
+  });
+  const mode = colourMode();
+  jobs.forEach((j, i) => {
+    const x = X(j.k), y = Y(j.r);
+    let sub = res[i].g ? caption(j.m, j.c) : reason(res[i].error);
+    if (res[i].g) { const dr = drifts[i]; const g = dr ? driftGeo(res[i].g, dr) : res[i].g;
+      const mat = j.m === "gt" ? material(g) : mode === "plain" || (mode === "drift" && !dr) ? plain() : material(g);
+      const mesh = new THREE.Mesh(g, mat); mesh.position.set(x, y, 0);
+      if (dr) { const so = Float32Array.from(dr).sort(); sub = `drift ${so[so.length >> 1].toFixed(2)} mm`; }   // median: crop edges give a few large values
+      mesh.userData = { m: j.m, c: j.c }; main.scene.add(mesh); main.meshes.push(mesh); }
+    addLabel(main, mname(j.m), sub, new THREE.Vector3(x, y - sp * .56, 0));
+  });
+  main.frame();
+  if (st.focus) openSide(st.focus);
+}
+
+// click a mesh: open it alone on the right half, damaged and clean side by side
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let downAt = null;
+main.r.domElement.addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY]);
+main.r.domElement.addEventListener("pointerup", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+  const b = main.r.domElement.getBoundingClientRect();
+  ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
+  ray.setFromCamera(ndc, main.cam); const hit = ray.intersectObjects(main.meshes)[0];
+  if (hit && hit.object.userData.m) { st.focus = hit.object.userData.m; st.env === "4" ? wildSide(st.focus) : openSide(st.focus); }
+});
+let sideMode = null;          // colouring of the single-face view; starts from the main view's choice
+async function openSide(m) {
+  $("stage").classList.add("split"); side.clear();
+  const mode = sideMode || colourMode();
+  for (const b of $("scolour").children) b.classList.toggle("on", b.dataset.v === mode);
+  $("scolour").style.display = m === "gt" ? "none" : "";
+  const conds = m === "gt" || st.c === "clean" ? [st.c] : [st.c, "clean"];
+  const got = await Promise.all(conds.map(c => getMesh(m, c)));
+  const drs = await Promise.all(conds.map((c, i) => mode === "drift" && m !== "gt" && c !== "clean" && got[i].g ? getDrift(m, c) : null));
+  const showBar = m !== "gt" && mode !== "plain";
+  $("side-cbar").style.display = showBar ? "" : "none";
+  $("side-cbar-t").textContent = mode === "drift" ? "Drift from own clean mesh (mm)" : "Distance to real scan (mm)";
+  $("side-cbar-mid").textContent = mode === "drift" ? DRIFT_MAX / 2 : 2.5; $("side-cbar-max").textContent = (mode === "drift" ? DRIFT_MAX : 5) + "+";
+  let sp = 1; got.forEach(x => { if (x.g) { const s = new THREE.Vector3(); x.g.boundingBox.getSize(s); sp = Math.max(sp, s.x * 1.2); } });
+  got.forEach((x, i) => { const px = (i - (conds.length - 1) / 2) * sp;
+    const dr = drs[i]; let sub = x.g ? caption(m, conds[i]) : reason(x.error);
+    if (x.g) { const g = dr ? driftGeo(x.g, dr) : x.g;
+      const mat = m === "gt" ? material(g) : mode === "plain" || (mode === "drift" && !dr) ? plain() : material(g);
+      const mesh = new THREE.Mesh(g, mat); mesh.position.set(px, 0, 0); side.scene.add(mesh); side.meshes.push(mesh);
+      if (dr) { const so = Float32Array.from(dr).sort(); sub = `drift ${so[so.length >> 1].toFixed(2)} mm · ${sub}`; } }
+    addLabel(side, condLabel(conds[i]), sub, new THREE.Vector3(px, -sp * .62, 0)); });
+  const name = m === "gt" ? "Ground-truth scan" : mname(m);
+  $("side-title").textContent = name;
+  const r = row(st.c);
+  $("side-stats").textContent = m === "gt" ? `subject ${st.s}, ${st.opts.expressions[st.e]}, ${st.v}` :
+    `${st.c}: ${r[m] != null ? r[m].toFixed(2) + " mm" : "not scored"}` +
+    (r[m + "_delta"] != null ? `, ${r[m + "_delta"] >= 0 ? "+" : ""}${r[m + "_delta"].toFixed(2)} mm vs clean` : "") +
+    (r[m + "_bench"] != null ? `; all test photos ${r[m + "_bench"] >= 0 ? "+" : ""}${r[m + "_bench"].toFixed(3)} mm` : "");
+  side.resize(); main.resize(); side.frame(1.25); main.frame();
+}
+for (const b of $("scolour").children) b.onclick = () => { sideMode = b.dataset.v; if (st.focus) st.env === "4" ? wildSide(st.focus) : openSide(st.focus); };
+$("side-close").onclick = () => { st.focus = null; sideMode = null; $("stage").classList.remove("split"); side.clear(); setTimeout(() => { main.resize(); main.frame(); }, 30); };
+
+// ---------------------------------------------------------------- photos, damage picker, table
+function photoUrl(v, c) { return "/api/photo?" + q({ s: st.s, e: st.e, v, c }); }
+const pname = c => st.opts.conditions.find(x => x.id === c)?.name || c;
+function showPhotos() {
+  $("main-photo").src = photoUrl(st.v, st.c);
+  $("main-cap").textContent = `Subject ${st.s}, ${st.opts.expressions[st.e]}, ${st.v}, ${condLabel(st.c)}`;
+  $("thumbs").innerHTML = st.opts.views.map(v =>
+    `<figure data-v="${v}" class="${v === st.v ? "on" : ""}"><img src="${photoUrl(v, st.c)}"><figcaption>${v}</figcaption></figure>`).join("");
+  for (const f of $("thumbs").children) f.onclick = () => { st.v = f.dataset.v; refresh(); };
+  condGrid(st.c, profiles(), { weak: isWeak, fixed: isFixed, fixTip: p => `corrector removes ${fixedMap()[p]} % of SMIRK's damage`,
+    miss: () => false, onPick: select,
+    legend: `<span><span class="dot"></span>SMIRK's 5 worst damages</span><span><span class="ok">✓</span>corrector removes most of SMIRK's error</span>` });
+}
+function condGrid(cur, profs, o) {   // o: weak(p), fixed(p), fixTip(p), miss(id), onPick(id), legend
+  const SHORT = { C01: "Low resolution", C02: "Defocus", C03: "Motion blur", C04: "Sensor noise", C05: "Low light", C06: "Overexposure",
+                  C07: "JPEG", C08: "Messaging app", C09: "Cheap webcam", C10: "Beauty filter", R1: "BFR degradation",
+                  R2: "Real-ESRGAN", R3: "Haze", R4: "Shadow" };
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const grpName = { C: "Capture and sharing", R: "Restorer-style and lighting" };
+  let h = `<span class="pn ${cur === "clean" ? "on" : ""}"><span class="id"></span><span class="nm">Clean photo</span></span>` +
+          `<div class="seg one"><button data-c="clean" class="${cur === "clean" ? "on" : ""}">clean</button></div>`;
+  let last = "";
+  for (const p of profs) {
+    if (p[0] !== last) { last = p[0]; h += `<span class="grp">${grpName[last] || "Other"}</span>`;
+      if (last === profs[0][0]) h = h.replace(/<span class="grp">([^<]*)<\/span>$/, `<span class="grp" style="grid-column:1">$1</span><span class="hdr"><i>1</i><i>2</i><i>3</i></span>`); }
+    const tip = `${p} ${pname(p + "_s1")}${o.weak(p) ? " · one of SMIRK's 5 worst damage types" : ""}${o.fixed(p) ? " · " + o.fixTip(p) : ""}`;
+    h += `<span class="pn ${cur.startsWith(p + "_") ? "on" : ""}" title="${tip}"><span class="id">${p}</span><span class="nm">${SHORT[p] || cap(pname(p + "_s1"))}</span>` +
+         `${o.weak(p) ? '<span class="dot"></span>' : ""}${o.fixed(p) ? '<span class="ok">✓</span>' : ""}</span><div class="seg">` +
+         [1, 2, 3].map(s => { const id = `${p}_s${s}`, nf = o.miss(id);
+           return `<button data-c="${id}" class="${cur === id ? "on" : ""} ${nf ? "nf" : ""}" title="strength ${s}${nf ? " · SMIRK found no face" : ""}">${s}</button>`; }).join("") + "</div>";
+  }
+  $("cond-grid").innerHTML = h;
+  $("condlegend").innerHTML = o.legend;
+  for (const b of $("cond-grid").querySelectorAll("button")) b.onclick = () => o.onPick(b.dataset.c);
+}
+const profiles = () => [...new Set(st.opts.conditions.filter(c => c.id !== "clean").map(c => c.id.split("_")[0]))];
+function shade(v, scale) { if (v == null || !scale) return ""; const a = Math.min(Math.abs(v) / scale, 1);
+  return `background:rgba(var(${v > 0 ? "--worse" : "--better"}),${(0.08 + 0.55 * a).toFixed(2)})`; }
+const CORR = ["deca", "smirk"];
+// one cell: {v: number used for colour and "best", text, title}
+function cell(c, m) {
+  const r = row(c), cl = row("clean"), bench = st.scope === "bench", nm = st.opts.names[m];
+  if (st.env === "2") {
+    let before, after, mm;
+    if (bench) { const k = r[m + "_benchpct"] && r[m + "_bench"] / r[m + "_benchpct"] * 100;
+                 before = r[m + "_benchpct"]; after = pct(r[m + "_corrbench"], k); mm = [r[m + "_bench"], r[m + "_corrbench"]]; }
+    else { before = pct(r[m + "_delta"], cl[m]); after = pct(r[m + "_corr"] != null && cl[m] != null ? r[m + "_corr"] - cl[m] : null, cl[m]);
+           mm = [r[m + "_delta"], r[m + "_corr"] != null && cl[m] != null ? r[m + "_corr"] - cl[m] : null]; }
+    if (before == null || after == null) return { v: null, text: "·", title: `${nm}: not scored` };
+    return { v: after - before, before, after, scale: 30, text: `${sgn(before)} → <b>${sgn(after)}</b>`,
+             title: `${nm} ${c}: accuracy lost ${sgn(mm[0], 3, " mm")} without, ${sgn(mm[1], 3, " mm")} with the corrector` };
+  }
+  if (st.val === "error") { const v = bench ? null : r[m];
+    return { v, text: v == null ? "·" : v.toFixed(2), title: `${nm} ${c}: ${v == null ? "—" : v.toFixed(3) + " mm"} from the real scan`, best: true }; }
+  if (st.val === "self") { const v = bench ? r[m + "_selfbench"] : r[m + "_self"];
+    return { v, scale: 4, text: v == null ? "·" : v.toFixed(2), title: `${nm} ${c}: moved ${v == null ? "—" : v.toFixed(3) + " mm"} from its own clean mesh` }; }
+  const v = bench ? r[m + "_benchpct"] : pct(r[m + "_delta"], cl[m]), mm = bench ? r[m + "_bench"] : r[m + "_delta"];
+  return { v, scale: bench ? 25 : 40, text: sgn(v), title: `${nm} ${c}: ${sgn(mm, 3, " mm")} vs the clean photo` +
+           (bench ? " (average over all test photos)" : ` (${r[m]?.toFixed(2)} vs ${cl[m]?.toFixed(2)} mm)`) };
+}
+function shownModels() { const ms = st.models.filter(m => m !== "gt"); return st.env === "2" ? ms.filter(m => CORR.includes(m)) : ms; }
+const NOTES = {
+  delta: "How much worse the face gets vs the real scan, compared with the same photo clean (% of the clean error). Green: barely hurt. Red: badly hurt.",
+  self: "How far the face moved from what the same model gave for the clean photo (mm, average over the face). No scan involved: this is stability, not accuracy.",
+  error: "Distance from the model's face to the real 3D scan, mm (lower is better).",
+  corr: "Accuracy lost to damage without → with the corrector (% of the clean error). Green: the corrector helped.",
+};
+function headline() {
+  const ms = shownModels(), c = st.c; if (!ms.length || !st.results) return "";
+  const where = st.scope === "bench" ? "averaged over all test photos" : "on this photo";
+  if (c === "clean") { const xs = ms.map(m => [m, row("clean")[m]]).filter(x => x[1] != null).sort((a, b) => a[1] - b[1]);
+    if (!xs.length) return ""; const n = m => st.opts.names[m];
+    return `<span class="k">Clean photo:</span> most accurate <b>${n(xs[0][0])}</b> (${xs[0][1].toFixed(2)} mm from the scan), least accurate <b>${n(xs.at(-1)[0])}</b> (${xs.at(-1)[1].toFixed(2)} mm).`; }
+  const xs = ms.map(m => [m, cell(c, m)]).filter(x => x[1].v != null);
+  if (!xs.length) return `<span class="k">${condLabel(c)}:</span> <span class="sub">no scores ${where}.</span>`;
+  if (st.env === "2") return `<span class="k">${condLabel(c)}</span>, ${where}: ` + xs.map(([m, x]) =>
+      `<b>${st.opts.names[m]}</b> loses ${x.text.replace(/<\/?b>/g, "")} of its accuracy`).join("; ") + " (without → with the corrector).";
+  xs.sort((a, b) => a[1].v - b[1].v); const n = m => st.opts.names[m];
+  const what = st.val === "self" ? ["moves least", "moves most", " mm"] : st.val === "error" ? ["closest to the scan", "furthest", " mm"] : ["hurt least", "hurt most", ""];
+  return `<span class="k">${condLabel(c)}</span>, ${where}: <b>${n(xs[0][0])}</b> ${what[0]} (${xs[0][1].text}${what[2]}), ` +
+         `<b>${n(xs.at(-1)[0])}</b> ${what[1]} (${xs.at(-1)[1].text}${what[2]}).`;
+}
+function drawTable() {
+  const R = st.results; if (!R) return;
+  const ms = shownModels(), sevs = st.sev === "all" ? [1, 2, 3] : [+st.sev], wide = sevs.length > 1;
+  $("ttitle").textContent = `${{ "1": "Benchmark", "2": "Correction" }[st.env]}, photo ${R.image}`;
+  $("tval").style.display = st.env === "2" ? "none" : "";
+  $("tnote").textContent = st.env === "2" ? NOTES.corr : NOTES[st.val] + (st.val === "error" && st.scope === "bench" ? " Shown for this photo only." : "");
+  $("headline").innerHTML = headline();
+  let h = `<thead><tr><th></th>${ms.map(m => `<th class="gap"></th><th colspan="${sevs.length}">${st.opts.names[m]}</th>`).join("")}</tr>` +
+          (wide ? `<tr><th></th>${ms.map(() => '<th class="gap"></th>' + sevs.map(s => `<th>${SEV[s]}</th>`).join("")).join("")}</tr>` : "") + "</thead><tbody>";
+  const clean = row("clean");
+  h += `<tr><td class="name"><b>clean</b> photo, mm from scan</td>${ms.map(m => `<td class="gap"></td><td class="cell ${st.c === "clean" ? "on" : ""}" data-c="clean" colspan="${sevs.length}">${clean[m] != null ? clean[m].toFixed(2) : '<span class="muted">·</span>'}</td>`).join("")}</tr>`;
+  for (const p of profiles()) {
+    const cells = ms.map(m => sevs.map(s => ({ m, c: `${p}_s${s}`, x: cell(`${p}_s${s}`, m) })));
+    // best model in this row (per severity): lowest value; for the corrector, the biggest gain
+    const best = {}; for (const s of sevs) { const col = cells.flat().filter(o => o.c.endsWith("_s" + s) && o.x.v != null);
+      if (col.length > 1) best[s] = col.reduce((a, b) => b.x.v < a.x.v ? b : a).m; }
+    h += `<tr class="${isWeak(p) ? "weak" : ""} ${isFixed(p) ? "fixed" : ""}"><td class="name"><b>${p}</b> ${pname(p + "_s1")}${isWeak(p) ? '<span class="wk">SMIRK weak</span>' : ""}${fixedTag(p)}</td>`;
+    for (const grp of cells) { h += '<td class="gap"></td>';
+      for (const o of grp) { const s = +o.c.split("_s")[1];
+        h += `<td class="cell ${st.c === o.c ? "on" : ""} ${best[s] === o.m ? "best" : ""}" data-c="${o.c}" style="${shade(o.x.v, o.x.scale)}" title="${o.x.title}">${o.x.v == null ? '<span class="muted">·</span>' : o.x.text}</td>`; } }
+    h += "</tr>";
+  }
+  $("table").innerHTML = h + "</tbody>";
+  for (const td of $("table").querySelectorAll("td.cell")) td.onclick = () => select(td.dataset.c);
+  drawChart();
+}
+function select(c) { st.c = c; showPhotos(); drawTable(); show3d(); regionsUpdate(); }
+let tableReq = 0;
+async function refresh() {
+  showPhotos();
+  const id = ++tableReq;
+  const j = await (await fetch("/api/results?" + q({ s: st.s, e: st.e, v: st.v, env: st.env }))).json();
+  if (id !== tableReq) return;
+  st.results = j; showPhotos(); drawTable(); show3d(); regionsUpdate();
+}
+
+// ---------------------------------------------------------------- regions: overlay on the photo + table on the right
+const RCOL = { forehead: "#f39c34", nose: "#e8534a", mouth: "#b46ee0", cheeks: "#4cc38a", eyes: "#4f8df5" };
+$("reglegend").innerHTML = Object.entries(RCOL).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("");
+let regReq = 0;
+async function regionsUpdate() {
+  const on = $("regions").checked;
+  document.body.classList.toggle("reg", on);
+  if (!on) return;
+  const id = ++regReq, args = q({ s: st.s, e: st.e, v: st.v, c: st.c });
+  const [ov, tb] = await Promise.all([fetch("/api/regions?" + args).then(r => r.json()), fetch("/api/region_table?" + args).then(r => r.json())]);
+  if (id !== regReq) return;
+  const cv = $("overlay"); cv.width = ov.width; cv.height = ov.height; const g = cv.getContext("2d"); g.clearRect(0, 0, cv.width, cv.height);
+  for (const [name, pts] of Object.entries(ov.regions)) { g.fillStyle = RCOL[name]; g.globalAlpha = .55;
+    for (const [x, y] of pts) g.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  const ms = st.models.filter(m => m !== "gt"), bench = st.scope === "bench";
+  $("rp-title").textContent = `Regions, ${st.c}${bench ? ", all test photos" : ", this photo"}`;
+  $("rp-note").textContent = (tb.region_scores ? "" : "Region scores still running on Kaggle; only the own-clean column is filled. ") +
+    "Whole-face: change vs the clean photo against the scan, benchmark alignment. Region-wise: the same after aligning the region alone (shape only). Own clean: movement vs the model's clean mesh. mm.";
+  const by = {}; for (const r of tb.rows) (by[r.region] ??= {})[r.model] = r;
+  const f = (v) => v == null ? '<span class="muted">·</span>' : (v > 0 ? "+" : "") + v.toFixed(2);
+  let h = `<thead><tr><th></th>${ms.map(m => `<th colspan="3">${st.opts.names[m]}</th>`).join("")}</tr>` +
+          `<tr><th></th>${ms.map(() => "<th>whole-face</th><th>region-wise</th><th>own clean</th>").join("")}</tr></thead><tbody>`;
+  for (const reg of Object.keys(RCOL)) {
+    h += `<tr><td class="name"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${RCOL[reg]};margin-right:5px"></i>${reg}</td>`;
+    for (const m of ms) { const r = (by[reg] || {})[m] || {};
+      const a = bench ? r.g_bench : r.g_delta, b = bench ? r.r_bench : r.r_delta, c = bench ? r.s_bench : r.s;
+      h += `<td style="${shade(a, 0.6)}">${f(a)}</td><td style="${shade(b, 0.6)}">${f(b)}</td><td style="${shade(c, 2)}">${c == null ? '<span class="muted">·</span>' : c.toFixed(2)}</td>`; }
+    h += "</tr>";
+  }
+  $("rp-table").innerHTML = h + "</tbody>";
+}
+
+// ---------------------------------------------------------------- SMIRK's worst damage types + the chart beside the table
+// "Weak" = SMIRK's 5 damage types with the largest accuracy loss over all test photos (mean of the 3 strengths).
+let WEAK = null;
+function weakList() {
+  if (st.env === "4") return st.wild?.damages || [];
+  if (WEAK) return WEAK;
+  const rows = st.results?.rows || []; if (!rows.length) return [];
+  const by = {};
+  for (const r of rows) if (r.condition !== "clean" && r.smirk_benchpct != null) (by[r.profile] ??= []).push(r.smirk_benchpct);
+  const ranked = Object.entries(by).map(([p, v]) => [p, v.reduce((a, b) => a + b, 0) / v.length]).sort((a, b) => b[1] - a[1]);
+  if (ranked.length) WEAK = ranked.slice(0, 5).map(x => x[0]);
+  return WEAK || [];
+}
+const isWeak = p => weakList().includes(p);
+// "Fixed" = damage types where our corrector removes at least 70 % of SMIRK's extra scan error (all test photos,
+// mean of the 3 strengths; only where damage adds at least 0.03 mm, so tiny losses don't give big percentages).
+let FIXED = null;
+function fixedMap() {
+  if (st.env === "4") return {};
+  if (FIXED) return FIXED;
+  const rows = st.results?.rows || [], by = {};
+  for (const r of rows) if (r.condition !== "clean" && r.smirk_bench != null && r.smirk_corrbench != null)
+    (by[r.profile] ??= []).push([r.smirk_bench, r.smirk_corrbench]);
+  const out = {};
+  for (const [p, v] of Object.entries(by)) { const b = v.reduce((a, x) => a + x[0], 0) / v.length, k = v.reduce((a, x) => a + x[1], 0) / v.length;
+    if (b >= 0.03 && 1 - k / b >= 0.7) out[p] = Math.round(100 * (1 - k / b)); }
+  if (Object.keys(by).length) FIXED = out;
+  return out;
+}
+const isFixed = p => p in fixedMap();
+const fixedTag = p => isFixed(p) ? `<span class="fx" title="our corrector removes ${fixedMap()[p]} % of SMIRK's extra scan error on this damage (all test photos)">✓ fixed −${fixedMap()[p]}%</span>` : "";
+const MCOL = { deca: "#4c72b0", emoca: "#dd8452", mica: "#55a868", smirk: "#c44e52", hrn: "#937860", vits: "#8172b3" };
+const LIGHT = { deca: "#a9bfe3", smirk: "#eba3a5" };
+let chart = null;
+const weakBand = { id: "weakBand", beforeDatasetsDraw(c) {      // orange band behind SMIRK's worst damage types
+  const y = c.scales.y, a = c.chartArea, g = c.ctx, labs = c.data.labels, h = labs.length ? (a.bottom - a.top) / labs.length : 0;
+  g.save(); g.fillStyle = "rgba(243,156,52,0.13)";
+  labs.forEach((l, i) => { if (c.$weak?.[i]) g.fillRect(a.left, y.getPixelForValue(i) - h / 2, a.right - a.left, h); });
+  g.fillStyle = "#4cc38a";                                   // green stripe: the corrector fixes SMIRK a lot here
+  labs.forEach((l, i) => { if (c.$fixed?.[i]) g.fillRect(a.left, y.getPixelForValue(i) - h / 2 + 1, 4, h - 2); });
+  g.restore(); } };
+function chartData() {
+  const sevs = st.env === "4" || st.sev === "all" ? [1, 2, 3] : [+st.sev];
+  const mean = xs => { xs = xs.filter(x => x != null && !Number.isNaN(x)); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+  if (st.env === "4") {
+    const ps = st.wild.damages, n = W.n;
+    const val = (p, tag) => mean(sevs.map(s => wmiss(n, `${p}_s${s}`) ? null : wd(n, `${p}_s${s}`, tag)));
+    return { labels: ps, weak: ps.map(() => true), x: "drift from the clean-photo mesh (mm, mean of 3 strengths)",
+             sets: [{ label: "SMIRK", data: ps.map(p => val(p, "orig")), color: MCOL.smirk },
+                    { label: "SMIRK corrected", data: ps.map(p => val(p, "corr")), color: LIGHT.smirk }] };
+  }
+  const ps = profiles(), ms = shownModels(), sevTxt = sevs.length > 1 ? "mean of 3 strengths" : SEV[sevs[0]];
+  const scope = st.scope === "bench" ? "all test photos" : "this photo";
+  if (st.env === "2") {
+    const sets = [];
+    for (const m of ms) for (const [k, lab, col] of [["before", st.opts.names[m], MCOL[m]], ["after", st.opts.names[m] + " corrected", LIGHT[m] || MCOL[m]]])
+      sets.push({ label: lab, color: col, data: ps.map(p => mean(sevs.map(s => cell(`${p}_s${s}`, m)[k]))) });
+    return { labels: ps, weak: ps.map(isWeak), sets, x: `accuracy lost to damage, % (${scope}, ${sevTxt})` };
+  }
+  const x = { delta: "accuracy lost to damage, %", self: "shape drift from own clean mesh, mm", error: "scan error, mm" }[st.val];
+  return { labels: ps, weak: ps.map(isWeak), x: `${x} (${scope}, ${sevTxt})`,
+           sets: ms.map(m => ({ label: st.opts.names[m], color: MCOL[m], data: ps.map(p => mean(sevs.map(s => cell(`${p}_s${s}`, m).v))) })) };
+}
+function drawChart() {
+  if (typeof Chart === "undefined") { $("chartbox").style.display = "none"; return; }
+  const D = chartData(), css = getComputedStyle(document.documentElement);
+  const muted = css.getPropertyValue("--muted").trim(), line = css.getPropertyValue("--line").trim();
+  const labels = D.labels.map(p => `${st.env !== "4" && isFixed(p) ? "✓ " : ""}${p}`);
+  const datasets = D.sets.map(s => ({ label: s.label, data: s.data, backgroundColor: s.color, borderWidth: 0,
+                                      barPercentage: .9, categoryPercentage: .82 }));
+  if (!chart) {
+    chart = new Chart($("chart"), { type: "bar", data: { labels, datasets }, plugins: [weakBand],
+      options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+        onClick: (e, els) => { if (!els.length) return; const p = chart.$labels[els[0].index];
+          const s = st.env === "4" ? (W.c.includes("_s") ? W.c.split("_s")[1] : "3") : st.sev === "all" ? (st.c.split("_s")[1] || "3") : st.sev;
+          st.env === "4" ? wildSelect(`${p}_s${s}`) : select(`${p}_s${s}`); },
+        plugins: { legend: { position: "top", labels: { color: muted, boxWidth: 10, font: { size: 10.5 } } },
+                   tooltip: { callbacks: { title: it => { const p = chart.$labels[it[0].dataIndex]; return `${p} ${pname(p + "_s1")}`; }, label: c => `${c.dataset.label}: ${c.raw == null ? "no value" : c.raw.toFixed(2)}` } } },
+        scales: { x: { grid: { color: line }, ticks: { color: muted, font: { size: 10 } }, title: { display: true, color: muted, font: { size: 10.5 } } },
+                  y: { grid: { display: false }, ticks: { font: { size: 10.5 }, autoSkip: false,
+                       color: c => chart?.$weak?.[c.index] ? "#f39c34" : muted } } } } });
+  }
+  chart.$weak = D.weak; chart.$labels = D.labels; chart.$fixed = D.labels.map(p => st.env !== "4" && isFixed(p));
+  chart.data.labels = labels; chart.data.datasets = datasets;
+  chart.options.scales.x.title.text = D.x + (D.weak.some(Boolean) ? "  ·  orange: SMIRK's 5 worst" : "") +
+    (chart.$fixed.some(Boolean) ? "  ·  green ✓: corrector fixes SMIRK by ≥70 %" : "");
+  chart.update();
+}
+
+// ---------------------------------------------------------------- own photos: SMIRK on the user's photos (no scan)
+// Built by scripts/wild_photos.py into /cache/wild/<photo>/<cond>_{orig,corr}.ply|.drift and <cond>.jpg.
+// Only SMIRK's five worst damage types; drift = distance from SMIRK's mesh of the clean photo (median over the face).
+const W = { n: "son", c: "C01_s3" };
+const wildPhoto = (n, c) => `/cache/wild/${n}/${c}.jpg`;
+const wmiss = (n, c) => st.wild.missing.includes(`${n}/${c}`);
+const wd = (n, c, tag) => st.wild.drift[n]?.[c]?.[tag];
+async function getWild(n, c, tag) {
+  const key = ["wild", n, c, tag].join("|"); if (geoCache.has(key)) return geoCache.get(key);
+  let out;
+  if (wmiss(n, c)) out = { error: "face not found" };
+  else { const [pr, dr] = await Promise.all([fetch(`/cache/wild/${n}/${c}_${tag}.ply`), fetch(`/cache/wild/${n}/${c}_${tag}.drift`)]);
+    if (!pr.ok) out = { error: "no mesh" };
+    else { const g = loader.parse(await pr.arrayBuffer()); g.computeVertexNormals(); g.computeBoundingBox();
+           const c3 = new THREE.Vector3(); g.boundingBox.getCenter(c3); g.translate(-c3.x, -c3.y, -c3.z); g.computeBoundingBox();
+           out = { g, d: dr.ok ? new Float32Array(await dr.arrayBuffer()) : null }; } }
+  geoCache.set(key, out); return out;
+}
+function wildMesh(vp, r, tag, c, x, title, mode) {
+  let sub = "no mesh: SMIRK found no face";
+  if (r.g) { const useD = mode === "drift" && c !== "clean" && r.d, g = useD ? driftGeo(r.g, r.d) : r.g;
+    const mesh = new THREE.Mesh(g, useD ? material(g) : plain()); mesh.position.set(x, 0, 0);
+    mesh.userData = { m: tag, c }; vp.scene.add(mesh); vp.meshes.push(mesh);
+    sub = c === "clean" ? (tag === "orig" ? "reference for drift" : `drift ${wd(W.n, c, tag)?.toFixed(2)} mm`) : `drift ${wd(W.n, c, tag)?.toFixed(2)} mm`; }
+  return sub;
+}
+async function wildShow3d() {
+  const id = ++loadId; main.clear(); setColorbar(); $("progress").style.visibility = "hidden";
+  const { n, c } = W, dmg = c !== "clean";
+  const items = dmg ? [{ ph: c, title: "Damaged input" }, { tag: "orig", c, title: "SMIRK" }, { tag: "corr", c, title: "SMIRK corrected" },
+                       { tag: "orig", c: "clean", title: "SMIRK, clean photo" }, { ph: "clean", title: "Clean input" }]
+                    : [{ ph: "clean", title: "Clean input" }, { tag: "orig", c: "clean", title: "SMIRK" }];
+  const got = await Promise.all(items.map(it => it.ph ? null : getWild(n, it.c, it.tag)));
+  if (id !== loadId) return;
+  let sp = 1; got.forEach(x => { if (x?.g) { const s = new THREE.Vector3(); x.g.boundingBox.getSize(s); sp = Math.max(sp, s.x * 1.15, s.y * .95); } });
+  const mode = colourMode();
+  items.forEach((it, k) => { const x = (k - (items.length - 1) / 2) * sp;
+    if (it.ph) { const tex = texLoader.load(wildPhoto(n, it.ph)); tex.colorSpace = THREE.SRGBColorSpace;
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(sp * .92, sp * .92), new THREE.MeshBasicMaterial({ map: tex }));
+      pl.position.set(x, 0, 0); main.scene.add(pl); main.meshes.push(pl);
+      addLabel(main, it.title, it.ph === "clean" ? "photo" : condLabel(it.ph), new THREE.Vector3(x, -sp * .56, 0)); }
+    else addLabel(main, it.title, wildMesh(main, got[k], it.tag, it.c, x, it.title, mode), new THREE.Vector3(x, -sp * .56, 0)); });
+  main.frame();
+  if (st.focus) wildSide(st.focus);
+}
+async function wildSide(tag) {
+  if (tag !== "orig" && tag !== "corr") return;
+  $("stage").classList.add("split"); side.clear();
+  const mode = sideMode === "gt" ? "drift" : sideMode || colourMode();
+  for (const b of $("scolour").children) b.classList.toggle("on", b.dataset.v === mode);
+  $("scolour").style.display = "";
+  const conds = W.c === "clean" ? ["clean"] : [W.c, "clean"];
+  const got = await Promise.all(conds.map((c, i) => getWild(W.n, c, i === 0 ? tag : "orig")));
+  $("side-cbar").style.display = mode === "plain" ? "none" : "";
+  $("side-cbar-t").textContent = "Drift from SMIRK's clean-photo mesh (mm)";
+  $("side-cbar-mid").textContent = DRIFT_MAX / 2; $("side-cbar-max").textContent = DRIFT_MAX + "+";
+  let sp = 1; got.forEach(x => { if (x.g) { const s = new THREE.Vector3(); x.g.boundingBox.getSize(s); sp = Math.max(sp, s.x * 1.2); } });
+  got.forEach((x, i) => { const px = (i - (conds.length - 1) / 2) * sp;
+    const sub = wildMesh(side, x, i === 0 ? tag : "orig", conds[i], px, "", mode);
+    addLabel(side, condLabel(conds[i]), sub, new THREE.Vector3(px, -sp * .62, 0)); });
+  $("side-title").textContent = tag === "corr" ? "SMIRK corrected" : "SMIRK";
+  $("side-stats").textContent = `${st.wild.names[W.n]}, ${condLabel(W.c)}`;
+  side.resize(); main.resize(); side.frame(1.25); main.frame();
+}
+function wildPhotos() {
+  const { n, c } = W, nm = st.wild.names;
+  $("main-photo").src = wildPhoto(n, c);
+  $("main-cap").textContent = `${nm[n]}, ${condLabel(c)}${wmiss(n, c) ? " · SMIRK found no face" : ""}`;
+  $("thumbs").innerHTML = st.wild.photos.map(p =>
+    `<figure data-v="${p}" class="${p === n ? "on" : ""}"><img src="${wildPhoto(p, "clean")}"><figcaption>${nm[p]}</figcaption></figure>`).join("");
+  for (const f of $("thumbs").children) f.onclick = () => { W.n = f.dataset.v; wildSelect(W.c); };
+  condGrid(c, st.wild.damages, { weak: () => true, fixed: () => false, fixTip: () => "", miss: id => wmiss(n, id), onPick: wildSelect,
+    legend: `<span><span class="dot"></span>SMIRK's 5 worst damages</span><span><span class="hatch"></span>SMIRK found no face</span>` });
+}
+function wildStats(names, conds) {        // mean drift without / with the corrector where SMIRK found a face
+  let o = 0, k = 0, better = 0, nf = 0;
+  for (const n of names) for (const c of conds) { if (wmiss(n, c)) { nf++; continue; }
+    const a = wd(n, c, "orig"), b = wd(n, c, "corr"); if (a == null || b == null) continue; o += a; k += b; better += b < a; }
+  const N = names.length * conds.length - nf;
+  return { o: N ? o / N : null, k: N ? k / N : null, better, N, nf };
+}
+function wildTable() {
+  const n = W.n, nm = st.wild.names, dmgC = st.wild.conditions.filter(c => c !== "clean");
+  $("ttitle").textContent = `Own photos, ${nm[n]}`;
+  $("tnote").textContent = "SMIRK's drift from its own mesh of the clean photo, without → with the corrector (mm, median over the face). " +
+    "These photos have no 3D scan, so drift is the only measure. Corrector: the damage-aware SMIRK corrector, expression and jaw part only " +
+    "(its shape part pulls faces towards the 32 FaceScape training people and made these faces worse). Struck-through: SMIRK found no face.";
+  const a = wildStats([n], dmgC), b = wildStats(st.wild.photos, dmgC), pc = x => sgn(100 * (x.k / x.o - 1));
+  $("headline").innerHTML = `<span class="k">${nm[n]}</span>: drift ${a.o?.toFixed(2)} → <b>${a.k?.toFixed(2)} mm</b> (${pc(a)}), better on ${a.better} of ${a.N} damaged images; ` +
+    `SMIRK found no face on ${a.nf}. <span class="sub">All ${st.wild.photos.length} photos: ${b.o?.toFixed(2)} → ${b.k?.toFixed(2)} mm (${pc(b)}), better on ${b.better} of ${b.N}; no face on ${b.nf} of ${b.N + b.nf}.</span>`;
+  const sevs = [1, 2, 3];
+  let h = `<thead><tr><th></th><th class="gap"></th><th colspan="3">${nm[n]}: SMIRK → corrected</th><th class="gap"></th><th colspan="3">all ${st.wild.photos.length} photos (mean)</th></tr>` +
+          `<tr><th></th><th class="gap"></th>${sevs.map(s => `<th>${SEV[s]}</th>`).join("")}<th class="gap"></th>${sevs.map(s => `<th>${SEV[s]}</th>`).join("")}</tr></thead><tbody>`;
+  for (const p of st.wild.damages) {
+    h += `<tr class="weak"><td class="name"><b>${p}</b> ${pname(p + "_s1")}<span class="wk">SMIRK weak</span></td><td class="gap"></td>`;
+    for (const s of sevs) { const c = `${p}_s${s}`;
+      if (wmiss(n, c)) { h += `<td class="cell ${W.c === c ? "on" : ""}" data-c="${c}" title="SMIRK found no face"><span class="muted">no face</span></td>`; continue; }
+      const o = wd(n, c, "orig"), k = wd(n, c, "corr");
+      h += `<td class="cell ${W.c === c ? "on" : ""}" data-c="${c}" style="${shade(k - o, 0.5)}" title="${nm[n]} ${c}: drift ${o.toFixed(3)} → ${k.toFixed(3)} mm">${o.toFixed(2)} → <b>${k.toFixed(2)}</b></td>`; }
+    h += '<td class="gap"></td>';
+    for (const s of sevs) { const x = wildStats(st.wild.photos, [`${p}_s${s}`]);
+      h += x.N ? `<td style="${shade(x.k - x.o, 0.5)}" title="${x.N} photos with a face, ${x.nf} without">${x.o.toFixed(2)} → <b>${x.k.toFixed(2)}</b>${x.nf ? ` <span class="muted">(${x.nf}✕)</span>` : ""}</td>`
+               : `<td><span class="muted">no face</span></td>`; }
+    h += "</tr>";
+  }
+  $("table").innerHTML = h + "</tbody>";
+  for (const td of $("table").querySelectorAll("td.cell")) td.onclick = () => wildSelect(td.dataset.c);
+  drawChart();
+}
+function wildSelect(c) { W.c = c; wildPhotos(); wildTable(); wildShow3d(); }
+async function wildRefresh() {
+  if (!st.wild) st.wild = await (await fetch("/cache/wild/index.json", { cache: "no-store" })).json();
+  if (colourMode() === "gt") document.querySelector('#colour [data-v="drift"]').click();
+  wildSelect(W.c);
+}
+
+// ---------------------------------------------------------------- controls
+function seg(id, onPick) { for (const b of $(id).children) b.onclick = () => {
+  for (const x of $(id).children) x.classList.toggle("on", x === b); onPick(b.dataset.v); }; }
+async function init() {
+  st.opts = await (await fetch("/api/options")).json(); st.models = st.opts.models.filter(m => m !== "vits");   // ViT-S dropped from the benchmark; still selectable
+  $("subj").innerHTML = st.opts.subjects.map(s => `<button data-v="${s}" class="${s === st.s ? "on" : ""}">Subject ${s}</button>`).join("");
+  $("expr").innerHTML = Object.entries(st.opts.expressions).map(([k, v]) => `<option value="${k}" ${+k === st.e ? "selected" : ""}>${v}</option>`).join("");
+  $("modelboxes").innerHTML = st.opts.models.map(m => `<label><input type="checkbox" data-m="${m}" ${m === "vits" ? "" : "checked"}> ${st.opts.names[m]}</label>`).join("");
+  seg("env", v => { if (st.focus) $("side-close").click();
+    st.env = v; document.body.classList.toggle("app", v === "3"); document.body.classList.toggle("wild", v === "4");
+    if (v === "4") wildRefresh(); else if (v !== "3") refresh(); });
+  seg("subj", v => { st.s = +v; geoCache.clear(); refresh(); });
+  seg("tscope", v => { st.scope = v; drawTable(); regionsUpdate(); });
+  seg("tval", v => { st.val = v; drawTable(); });
+  seg("tsev", v => { st.sev = v; if (v !== "all" && st.c !== "clean") st.c = st.c.split("_s")[0] + "_s" + v; select(st.c); });
+  seg("colour", () => st.env === "4" ? wildShow3d() : show3d());
+  $("expr").onchange = () => { st.e = +$("expr").value; refresh(); };
+  for (const cb of $("modelboxes").querySelectorAll("input")) cb.onchange = () => {
+    st.models = st.opts.models.filter(m => $("modelboxes").querySelector(`[data-m=${m}]`).checked); drawTable(); show3d(); };
+  $("withclean").onchange = show3d;
+  $("regions").onchange = regionsUpdate;
+  refresh();
+}
+init().catch(e => { $("ptext").textContent = "Error: " + e; });
+</script>
+</body>
+</html>

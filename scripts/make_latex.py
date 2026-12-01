@@ -19,7 +19,7 @@ JOURNAL = ROOT / "Journal.md"
 TEMPLATE = Path.home() / "Downloads" / "CourseProjectReport_LatexTemplate"
 MONTH = "December 2026"
 AUTHORS = [("Satya Srinivas Paladugu", "BL.AI.U4AID24063"), ("Roydon Vilber Rodrigues", "BL.AI.U4AID24059"), ("Prithvi S", "BL.AI.U4AID24076")]
-FACULTY = [("Suja P", "p_suja@amrita.edu")]   # co-author of the paper; not a student, so not on the report cover
+FACULTY = [("Suja P", "p_suja@blr.amrita.edu")]   # co-author of the paper; not a student, so not on the report cover
 
 
 # ------------------------------------------------------------------ markdown -> blocks
@@ -225,7 +225,7 @@ def build_ieee():
     mails = re.findall(r"[\w.]+@[\w.]+", next(x for k, x in front if x.startswith("E-mail")))
     authors = r" \and ".join(
         f"\\IEEEauthorblockN{{{n}}}\n\\IEEEauthorblockA{{\\textit{{Amrita School of Artificial Intelligence}} \\\\\n"
-        f"\\textit{{Amrita Vishwa Vidyapeetham}}\\\\\nBengaluru, India \\\\\n\\texttt{{\\footnotesize {esc(mails[k].split('@')[0])}\\\\@{esc(mails[k].split('@')[1])}}}}}"
+        f"\\textit{{Amrita Vishwa Vidyapeetham}}\\\\\nBengaluru, India \\\\\n{{\\footnotesize {esc(mails[k].split('@')[0])}\\\\@{esc(mails[k].split('@')[1])}}}}}"
         for k, (n, _) in enumerate(AUTHORS + FACULTY))
     body, parent = [], None
     skip = {"References", "Appendix A. Reproducibility", "B. Modules"}
@@ -325,6 +325,8 @@ def build_amrita():
     abstract = re.sub(r"^\*\*Abstract—\*\*\s*", "", next(x for k, x in front if x.startswith("**Abstract")))
     t = t.replace(r"\usepackage{fancyhdr}", PREAMBLE_EXTRA.replace(r"\usepackage{graphicx}" + "\n", "") + r"\usepackage{fancyhdr}" + "\n\\usepackage{float}")
     t = t.replace(r"\graphicspath{{images/}}", r"\graphicspath{{images/}{figures/}}")
+    t = t.replace(r"\usepackage{amsmath, amsfonts, amssymb}  % Math-related packages",
+                  r"\usepackage{amsmath, amsfonts, amssymb}  % Math-related packages" + "\n\\usepackage{mathptmx}  % Times New Roman for text and maths")
     t = t.replace(r"{\Large\bfseries{\color{red}Give your Project Title}}", "{\\Large\\bfseries " + inline(title) + "}")
     t = t.replace(r"\textbf{A PROJECT REPORT \\ (23AID303 QUANTUM COMPUTING AND ALGORITHMS)}",
                   r"\textbf{A PROJECT REPORT \\ ({\color{red}COURSE CODE AND COURSE NAME})}")

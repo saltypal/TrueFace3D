@@ -11,5 +11,5 @@ for d in $K/tf3d-k10-vits-e1-2/k10_vits_e1-2 $K/tf3d-k10-vits-e3-19/k10_vits_e3-
 done
 $PY scripts/score_fits.py $K/tf3d-k11-deca-emoca-mica/k11_deca_emoca_mica --subjects 325 339 340 --workers $W > $L/score_k11.log 2>&1
 echo "$(date +%H:%M) scored k11 new people" >> $L/scoring_chain.log
-$PY prepared_for_demo/precompute_errors.py --models smirk vits --workers $W > $L/precompute_344b.log 2>&1
+$PY showcase/precompute_errors.py --models smirk vits --workers $W > $L/precompute_344b.log 2>&1
 echo "chain done $(date)" >> $L/scoring_chain.log

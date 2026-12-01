@@ -1,9 +1,9 @@
 # Appearance under real-world damage: benchmark, a training-free baseline, and where the error lies
 
-*Report section, TrueFace3D, 1 Dec 2026. Figures: `prepared_for_demo/report_figures/appearance/` (rebuild with
-`prepared_for_demo/make_report_figures_appearance.py`; git-ignored because they show FaceScape faces, people 340 /
+*Report section, TrueFace3D, 1 Dec 2026. Figures: `showcase/report_figures/appearance/` (rebuild with
+`showcase/builders/make_report_figures_appearance.py`; git-ignored because they show FaceScape faces, people 340 /
 344 only). Detailed numbers: `docs/appearance/01_smirk_benchmark.md`. Plain-language background:
-`docs/appearance/00_how_appearance_works.md`. Notebooks: `prepared_for_demo/06–11`.*
+`docs/appearance/00_how_appearance_works.md`. Notebooks: `showcase/06–11`.*
 
 ## 1. Question
 

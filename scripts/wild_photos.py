@@ -7,7 +7,7 @@ Stages (run in order; each skips work already done):
     .venv-linux/bin/python scripts/wild_photos.py correct   # corrector + meshes + drift -> viewer cache
 
 Photos and fits live in /mnt/DataBunker/wild_photos (never in git); viewer files in
-prepared_for_demo/viewer/cache/wild (git-ignored). No scan exists for these faces, so the only measure is the
+showcase/viewer/cache/wild (git-ignored). No scan exists for these faces, so the only measure is the
 drift from SMIRK's mesh of the clean photo (same as the explorer's "Drift from clean" colouring).
 """
 from __future__ import annotations
@@ -26,12 +26,12 @@ sys.path.insert(0, str(HERE))
 MAIN = Path("/mnt/DataBunker/TrueFace3D")                 # main checkout: holds third_party/smirk for the worker
 PY = MAIN / ".venv-linux/bin/python"
 DATA = Path("/mnt/DataBunker/wild_photos")
-VIEW = Path(os.environ.get("WILD_VIEW", HERE / "prepared_for_demo/viewer/cache/wild"))   # viewer cache to write
-PHOTOS = {"son": MAIN / "manual_tests/photos/SON.jpeg", "speed": MAIN / "manual_tests/photos/speed.jpeg",
-          "vijay": MAIN / "manual_tests/photos/vijay.png", "raydon": MAIN / "manual_tests/photos/raydon.jpeg",
-          "churchst": MAIN / "manual_tests/photos/churchst.jpeg", "satya": MAIN / "manual_tests/photos/Satya_High.jpeg",
+VIEW = Path(os.environ.get("WILD_VIEW", HERE / "showcase/viewer/cache/wild"))   # viewer cache to write
+PHOTOS = {"son": DATA / "originals/SON.jpeg", "speed": DATA / "originals/speed.jpeg",
+          "vijay": DATA / "originals/vijay.png", "raydon": DATA / "originals/raydon.jpeg",
+          "churchst": DATA / "originals/churchst.jpeg",
           "photo7": DATA / "originals/photo7.png"}
-NAMES = {"son": "SON", "speed": "Speed", "vijay": "Vijay", "raydon": "Raydon", "churchst": "ChurchSt", "satya": "Satya",
+NAMES = {"son": "SON", "speed": "Speed", "vijay": "Vijay", "raydon": "Raydon", "churchst": "ChurchSt",
          "photo7": "Photo 7"}
 # SMIRK's five worst damage types on the benchmark (paired scan-error increase, mean over the 3 strengths)
 DAMAGES = ["R1", "C05", "C08", "R2", "C01"]
@@ -118,8 +118,8 @@ def correct():
     from src.correction.deca_code_corrector import (OUT, Corrector, Flame, code_of, damage_features,
                                                     quality_features)
     from src.evaluation import fit_similarity
-    sys.path.insert(0, str(HERE / "prepared_for_demo"))
-    import demo_tools as d
+    sys.path.insert(0, str(HERE / "showcase"))
+    import data_tools as d
 
     ck = torch.load(OUT / "smirk_corrector_cw4_dk.pt", map_location="cpu", weights_only=False)
     stats = [np.asarray(s, np.float32) for s in ck["quality_stats"]]

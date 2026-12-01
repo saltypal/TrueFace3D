@@ -3,7 +3,7 @@
     OMP_NUM_THREADS=1 FACESCAPE_C=/mnt/DataBunker/facescape_c_full .venv-linux/bin/python scripts/make_report_figures.py
 
 Writes PNG figures (300 dpi) and CSV tables to /mnt/DataBunker/TrueFace3D/report/{figures,tables}. Numbers come from
-the same score files and helpers as prepared_for_demo/benchmark_results.ipynb, so they match the notebooks. Only
+the same score files and helpers as showcase/benchmark_results.ipynb, so they match the notebooks. Only
 subject 344 (FaceScape publishable list) and the author's own photo appear as images.
 """
 from __future__ import annotations
@@ -22,9 +22,9 @@ import pandas as pd  # noqa: E402
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
 HERE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE / "prepared_for_demo"))
+sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE / "showcase"))
 os.environ.setdefault("FACESCAPE_C", "/mnt/DataBunker/facescape_c_full")
-import demo_tools as d  # noqa: E402
+import data_tools as d  # noqa: E402
 import results_tools as rt  # noqa: E402
 from src.robustness.profiles import PROFILES  # noqa: E402
 
@@ -227,7 +227,7 @@ def restore_first():
 
 
 def own_photos():
-    idx = json.loads((HERE / "prepared_for_demo/viewer/cache/wild/index.json").read_text())
+    idx = json.loads((HERE / "showcase/viewer/cache/wild/index.json").read_text())
     rows = {}
     for n in idx["photos"]:
         dd = idx["drift"][n]; cs = [c for c in idx["conditions"][1:] if c in dd]
@@ -241,7 +241,7 @@ def own_photos():
     axs[0].bar(xs + .2, T.drift_corrected_mm, .4, color="#eba3a5", label="SMIRK + corrector (expression/jaw)")
     axs[0].set_xticks(xs, T.index); axs[0].set_ylabel("median drift from clean mesh (mm)"); axs[0].legend(fontsize=6); axs[0].grid(axis="y", alpha=.3)
     axs[0].set_title("(a) own photos (no scan): drift with and without the corrector")
-    W = HERE / "prepared_for_demo/viewer/cache/wild/satya"
+    W = HERE / "showcase/viewer/cache/wild/satya"
     ims = [cv2.cvtColor(cv2.imread(str(W / f"{c}.jpg")), cv2.COLOR_BGR2RGB) for c in ("clean", "C08_s2", "C01_s3", "R2_s3")]
     axs[1].imshow(np.hstack([cv2.resize(i, (160, 160)) for i in ims])); axs[1].set_axis_off()
     axs[1].set_title("(b) author's photo: clean, C08 s2, C01 s3, R2 s3")

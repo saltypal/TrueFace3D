@@ -1,6 +1,6 @@
 """Build the explorer's mesh for one fit: aligned to the scan like the benchmark, cut to the face, coloured by error.
 
-Portable (no demo_tools, no textures), so the cache can be built on Kaggle:
+Portable (no data_tools, no textures), so the cache can be built on Kaggle:
 
     v, f, colors, mean_mm = model_mesh(ds, "deca", fit_folder, "344_03_front", "C07_s3")
     write_ply(path, v, f, colors)

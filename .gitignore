@@ -7,11 +7,11 @@ __pycache__/
 
 # Original PDFs and extraction/inspection artifacts stay in this local archive.
 # Keep the source manifest, notes, plan, and download tools version-controlled.
-Papers/pdfs/
-Papers/figures/
-Papers/evidence/*.pages.json
-Papers/evidence/alpha_*.txt
-Papers/evidence/code_*.txt
+docs/literature/pdfs/
+docs/literature/figures/
+docs/literature/evidence/*.pages.json
+docs/literature/evidence/alpha_*.txt
+docs/literature/evidence/code_*.txt
 
 # Future private/large artifacts must be stored separately from source.
 data/
@@ -19,8 +19,6 @@ checkpoints/
 results/
 !results/README.md
 ui/node_modules/
-manual_tests/photos/
-manual_tests/outputs/
 
 third_party/
 experiments/**/runs/
@@ -54,16 +52,17 @@ notebooks/30_dataset_inspection.ipynb
 notebooks/*.executed.ipynb
 
 # Demo folder: generated meshes, executed notebooks and demo photos stay local (licensed data)
-prepared_for_demo/viewer/data/
-prepared_for_demo/demo_images/*
-!prepared_for_demo/demo_images/README.md
-prepared_for_demo/**/*.ipynb
-prepared_for_demo/renders/
-prepared_for_demo/viewer/cache/
-prepared_for_demo/viewer/appearance/
-prepared_for_demo/report_figures/appearance/
-prepared_for_demo/presentation/figures/
-prepared_for_demo/presentation/STUDY_GUIDE.html
+showcase/viewer/data/
+showcase/sample_images/*
+!showcase/sample_images/README.md
+showcase/**/*.ipynb
+showcase/renders/
+showcase/viewer/cache/
+showcase/viewer/cache
+showcase/viewer/appearance/
+showcase/report_figures/appearance/
+showcase/presentation/figures/
+showcase/presentation/STUDY_GUIDE.html
 
 # report build outputs (figures show FaceScape faces; documents are built locally)
 report/

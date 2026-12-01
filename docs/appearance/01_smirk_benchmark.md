@@ -1,6 +1,6 @@
 # Appearance benchmark on SMIRK's mesh (colour + wrinkles), 30 Nov – 1 Dec 2026
 
-Measured results only. Notebook: `prepared_for_demo/07_appearance_benchmark.ipynb` (builder
+Measured results only. Notebook: `showcase/07_appearance_benchmark.ipynb` (builder
 `make_07_appearance_benchmark.py`; executed copy stays local). Results under `/mnt/DataBunker/appearance_full`
 (not in git).
 

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 import numpy as np, pandas as pd
 BASE = Path("/mnt/DataBunker/TrueFace3D")
-sys.path[:0] = [str(BASE), str(BASE / "prepared_for_demo")]
+sys.path[:0] = [str(BASE), str(BASE / "showcase")]
 import results_tools as rt
 
 OUT = Path(__file__).resolve().parents[1] / "report" / "tables"

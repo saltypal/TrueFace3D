@@ -194,6 +194,10 @@ compound + 6 types × 3 severities = 23. Full grid = 2,070 images per model.
   CodeFormer restoration first. Also test whether corrected geometry from Stage 1 improves texture alone.
 - **Questions.** Which methods keep identity and skin tone under each degradation? Is albedo vs lighting
   separation what breaks in low light? Does geometry correction carry over to appearance?
+- **Status 2026-12-01:** benchmark on SMIRK's mesh done for all 3,096 test photos (pasted photo, GFPGAN,
+  CodeFormer, Real-ESRGAN, DECA / TRUST albedo, a training-free noise-gated + de-haze colour). Proposed colour
+  ΔE 7.93 on damaged photos vs 8.93 pasted photo and 9.13 DECA albedo; de-lighting hurt (TU texture keeps studio
+  shading). See `docs/appearance/01_smirk_benchmark.md`.
 
 ## 5. Stage 3 — wrinkles under low quality
 
@@ -208,6 +212,9 @@ compound + 6 types × 3 severities = 23. Full grid = 2,070 images per model.
 - **Method idea (hypothesis).** A degradation-conditioned detail enhancer that predicts a displacement residual
   from the degraded crop + coarse corrected mesh, trained with TU displacement GT on the training pool,
   evaluated on held-out subjects. Compare with running detail models on restored photos.
+- **Status 2026-12-01:** the TU displacement maps did not match the raw scans (encoding unknown), so wrinkle GT
+  is the raw multi-view scan's offset from the TU mesh. DECA / EMOCA detail on SMIRK's mesh: wrinkle-band
+  r ≈ 0 with the person's own scan (positive control scan-vs-scan 0.24). See `docs/appearance/01_smirk_benchmark.md`.
 
 ## 6. Gates and rules (apply to every stage)
 

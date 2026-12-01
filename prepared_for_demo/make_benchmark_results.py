@@ -220,6 +220,25 @@ B.plot.bar(ax=ax, color=[COL["deca"], COL["smirk"]], width=.8); ax.axhline(0, c=
 ax.set_xticklabels([f"{p}\\n{PNAME.get(p, '')}" for p in B.index], fontsize=7, rotation=0)
 ax.set_ylabel("change in scan error (%)"); ax.set_title("corrector: change in scan error per damage type (negative = closer to the scan)")
 plt.tight_layout(); plt.show()'''),
+        md("""## 3.1b Does it help to tell the corrector the damage type?
+A second SMIRK corrector gets the damage type and severity as extra inputs (one-hot; `--damage-known`), same training
+otherwise. Damage-induced increase over SMIRK's clean error, on the same test photos."""),
+        code('''DK = rt.load_corrected("smirk", damage_known=True)
+o = P[(P.model == "smirk") & (P.score_status == "success")][["image_id", "condition", "profile", "mean_mm"]]
+x = (o.merge(COR["smirk"][["image_id", "condition", "mean_mm"]].rename(columns={"mean_mm": "blind"}), on=["image_id", "condition"])
+      .merge(DK[["image_id", "condition", "mean_mm"]].rename(columns={"mean_mm": "known"}), on=["image_id", "condition"]))
+cl = x[x.condition == "clean"].set_index("image_id").mean_mm
+dm = x[x.condition != "clean"].assign(base=lambda t: t.image_id.map(cl)).dropna(subset=["base"])
+inc = dm[["mean_mm", "blind", "known"]].sub(dm.base, axis=0).assign(profile=dm.profile)
+g = inc.groupby("profile").mean()
+R = pd.DataFrame({"increase, SMIRK (mm)": g.mean_mm, "removed, blind %": 100 * (1 - g.blind / g.mean_mm),
+                  "removed, damage known %": 100 * (1 - g.known / g.mean_mm)})
+R.loc["all damages"] = [inc.mean_mm.mean(), 100 * (1 - inc.blind.mean() / inc.mean_mm.mean()), 100 * (1 - inc.known.mean() / inc.mean_mm.mean())]
+R.index = [f"{p}  {PNAME.get(p, '')}" for p in R.index]
+display(R.style.format("{:.0f}").format({"increase, SMIRK (mm)": "{:+.3f}"}))
+a = R.loc[R.index[-1]]
+print(f"blind removes {a.iloc[1]:.0f} % of the damage-induced error, damage-known {a.iloc[2]:.0f} %: knowing the damage type adds "
+      f"nothing on average (it helps on some types and hurts on others). Rows with a tiny increase give unstable percentages.")'''),
         md("""## 3.2 SMIRK with and without the corrector: subject 344, every damage
 The same photo as Part 1 through all 43 versions, then the average over all 12 photos of subject 344
 (4 expressions × 3 views)."""),

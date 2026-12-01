@@ -71,11 +71,12 @@ def load_fits():
 
 
 CORRECTED = {m: LOCAL / f"{m}_corr_cw4" for m in ("deca", "smirk")}   # FLAME-code corrector outputs (src/correction)
+CORRECTED_DK = {"smirk": LOCAL / "smirk_corr_cw4_dk"}   # same corrector, told the damage type and severity (--damage-known)
 
 
-def load_corrected(model):
+def load_corrected(model, damage_known=False):
     """Scan scores of the model's meshes after the code corrector (same photos, same scorer), posed protocol."""
-    t = pd.read_csv(CORRECTED[model] / "scores.csv")
+    t = pd.read_csv((CORRECTED_DK if damage_known else CORRECTED)[model] / "scores.csv")
     t = t[(t.protocol == "posed") & (t.score_status == "success")].copy()
     t["subject"] = t.image_id.str[:3].astype(int)
     t["profile"] = np.where(t.condition == "clean", "clean", t.condition.str[:3].str.rstrip("_"))

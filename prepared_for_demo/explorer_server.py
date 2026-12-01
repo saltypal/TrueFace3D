@@ -45,6 +45,18 @@ CONDITIONS = ["clean"] + [f"{p}_s{s}" for p in PROFILES for s in (1, 2, 3)]
 CACHE = HERE / "viewer" / "cache"
 MODELS = rt.ALL + ["vits"]
 CORRECTIONS = Path("/mnt/DataBunker/corrections")
+# code-corrector results scored against the scans (src/correction), served as "<model>+corr". The demo assumes the
+# damage type is known: the damage-known corrector (tag _cw4_dk) is used once scored, else the blind one (_cw4).
+def _corr_scores(m):
+    for tag in ("_cw4_dk", "_cw4"):
+        f = Path(f"/mnt/DataBunker/benchmark_local/{m}_corr{tag}/scores.csv")
+        if f.is_file():
+            return f
+    return Path(f"/mnt/DataBunker/benchmark_local/{m}_corr_cw4/scores.csv")
+
+
+CORR_SCORES = {m: _corr_scores(m) for m in ("deca", "smirk")}
+CORR_MESH = tuple(m + "_corr" for m in CORR_SCORES)          # mesh names of the corrected models (built on demand)
 
 
 def _mesh_job(args):
@@ -54,6 +66,14 @@ def _mesh_job(args):
         if model == "gt":
             item = d.gt_item(s, e, v, colour="texture")
             mean = None
+        elif model in CORR_MESH:                    # corrector output: same alignment and colouring as the benchmark
+            from src.facescape.viewer_items import model_mesh
+            base = model[:-5]
+            folder = CORR_SCORES[base].parent / "fits" / base / c / f"{s}_{e:02d}_{v}"
+            if not (folder / "native" / "posed.obj").is_file():
+                raise FileNotFoundError(f"no corrected {base} fit for {c}")
+            va, f, col, mean = model_mesh(d.dataset(), base, folder, f"{s}_{e:02d}_{v}", c)
+            item = {"vertices": va, "faces": f, "colors": col}
         elif model == "vits" and rt.vits_invalid(c, f"{s}_{e:02d}_{v}"):
             raise ValueError("ViT-S fit invalid: flat mesh (FLAME fit diverged) or wrong face box")
         else:
@@ -83,12 +103,14 @@ class State:
         self.scores, self.loaded = None, 0
 
     def mesh(self, model, s, e, v, c):
-        path = CACHE / model / f"{s}_{e:02d}_{v}" / (("gt" if model == "gt" else c) + ".ply")
+        # corrected meshes are cached per corrector version (folder name = the bundle folder, e.g. smirk_corr_cw4_dk)
+        folder = CORR_SCORES[model[:-5]].parent.name if model in CORR_MESH else model
+        path = CACHE / folder / f"{s}_{e:02d}_{v}" / (("gt" if model == "gt" else c) + ".ply")
         if path.exists():
             return path, None
         if path.with_suffix(".missing").exists():
             return None, path.with_suffix(".missing").read_text()
-        if model != "gt" and not BUILD:      # never compute model meshes on screen; the scan meshes are cheap
+        if model not in ("gt",) + CORR_MESH and not BUILD:      # never compute model meshes on screen; the scan meshes are cheap
             return None, "not cached yet (the Kaggle cache build is still running)"
         with self.lock:
             fut = self.pending.get(path)
@@ -101,7 +123,7 @@ class State:
         return (None, err) if err else (path, None)
 
     def table(self):
-        if self.scores is None or time.time() - self.loaded > 120:      # picks up new Kaggle scores
+        if self.scores is None or time.time() - self.loaded > 1e9:      # loaded once per start (restart the viewer to pick up new scores)
             S = rt.load_scores()
             P = S[S.protocol == "posed"]
             V = rt.load_vits(); V = V[V.protocol == "posed"]
@@ -109,11 +131,26 @@ class State:
             vbench = vc[vc.condition != "clean"].groupby("condition").delta_mm.mean().rename("vits")
             P = pd.concat([P, V[V.columns.intersection(P.columns)]], ignore_index=True)
             extra = [pd.read_csv(p) for p in sorted(CORRECTIONS.glob("*.csv"))] if CORRECTIONS.is_dir() else []
+            for m, f in CORR_SCORES.items():
+                if f.is_file():
+                    k = pd.read_csv(f)
+                    k = k[(k.protocol == "posed") & (k.score_status == "success")]
+                    extra.append(k.assign(model=m + "+corr")[["model", "image_id", "condition", "mean_mm"]])
             self.corr = pd.concat(extra, ignore_index=True) if extra else pd.DataFrame(
                 columns=["model", "image_id", "condition", "mean_mm"])
             C = rt.paired(P[P.model.isin(rt.ALL)], models=rt.ALL)
             self.bench = C[C.condition != "clean"].groupby(["condition", "model"]).delta_mm.mean().unstack()
             self.bench = self.bench.join(vbench, how="outer")
+            D = C[C.condition != "clean"]
+            g = D.groupby(["condition", "model"])
+            self.bench_pct = (100 * g.delta_mm.sum() / g.clean_mm.sum()).unstack()
+            # corrected: mean (corrected error - original clean error) over the same common photos
+            self.corr_bench = {}
+            for m in CORR_SCORES:
+                k = self.corr[self.corr.model == m + "+corr"].set_index(["image_id", "condition"]).mean_mm
+                x = D[D.model == m].set_index(["image_id", "condition"])
+                x = x.assign(corr_mm=k.reindex(x.index).values).dropna(subset=["corr_mm"])
+                self.corr_bench[m] = (x.corr_mm - x.clean_mm).groupby(level="condition").mean()
             # region scores (Kaggle K16 reg*) and the model-vs-its-own-clean comparison (self_compare.py)
             parts = [pd.read_csv(p) for p in sorted(rt.KAGGLE.glob("k16_scores/tf3d-k16-score-reg*-s*/scores_*.csv"))]
             R = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=["model", "image_id", "condition"])
@@ -132,14 +169,28 @@ class State:
 STATE = State()
 
 
+def _cached(path, make):
+    """Disk cache for the small per-photo items (photo PNG, region overlay, drift): built once, then just read."""
+    if path.is_file():
+        return path.read_bytes()
+    body = make()
+    if body is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_bytes(body)
+        tmp.replace(path)
+    return body
+
+
 def photo_png(s, e, v, c):
-    from PIL import Image
-    img = d.case(s, e, v, c).image()
-    buf = io.BytesIO()
-    im = Image.fromarray(img)
-    im.thumbnail((640, 640))
-    im.save(buf, "PNG")
-    return buf.getvalue()
+    def make():
+        from PIL import Image
+        buf = io.BytesIO()
+        im = Image.fromarray(d.case(s, e, v, c).image())
+        im.thumbnail((640, 640))
+        im.save(buf, "PNG")
+        return buf.getvalue()
+    return _cached(CACHE / "_photo" / f"{s}_{e:02d}_{v}" / f"{c}.png", make)
 
 
 def results(s, e, v, env):
@@ -157,10 +208,14 @@ def results(s, e, v, env):
             row[m + "_delta"] = None if np.isnan(mm) or np.isnan(cl) or c == "clean" else round(float(mm - cl), 3)
             b = STATE.bench.at[c, m] if c in STATE.bench.index and m in STATE.bench.columns else np.nan
             row[m + "_bench"] = None if np.isnan(b) else round(float(b), 3)
+            bp = STATE.bench_pct.at[c, m] if c in STATE.bench_pct.index and m in STATE.bench_pct.columns else np.nan
+            row[m + "_benchpct"] = None if np.isnan(bp) else round(float(bp), 2)
             sv = STATE.selfc.loc[(m, img, c), "s_face"] if STATE.selfc is not None and (m, img, c) in STATE.selfc.index else np.nan
             row[m + "_self"] = None if np.isnan(sv) else round(float(sv), 3)
             sb = STATE.selfc_bench.loc[(c, m), "s_face"] if STATE.selfc_bench is not None and (c, m) in STATE.selfc_bench.index else np.nan
             row[m + "_selfbench"] = None if np.isnan(sb) else round(float(sb), 3)
+            if m in STATE.corr_bench and c in STATE.corr_bench[m].index:
+                row[m + "_corrbench"] = round(float(STATE.corr_bench[m][c]), 3)
             if env == "2":
                 k = STATE.corr[(STATE.corr.model == m + "+corr") & (STATE.corr.image_id == img) & (STATE.corr.condition == c)]
                 row[m + "_corr"] = None if k.empty else round(float(k.mean_mm.iloc[0]), 3)
@@ -169,8 +224,29 @@ def results(s, e, v, env):
     return {"image": img, "rows": out, "models_scored": have, "corrections": int(len(STATE.corr))}
 
 
+def drift(m, s, e, v, c):
+    """Per-vertex distance (mm) from the damaged mesh to the same model's clean mesh. Both cached meshes are already
+    aligned to the scan the way the benchmark scores them, so no extra alignment; float32, one per vertex
+    (distance to the nearest clean vertex)."""
+    from scipy.spatial import cKDTree       # nearest vertex: the meshes are dense, and exact surface search is slow on HRN
+    # a corrected mesh is compared with the original model's clean mesh
+    a, b = STATE.mesh(m, s, e, v, c)[0], STATE.mesh(m.removesuffix("_corr"), s, e, v, "clean")[0]
+    if a is None or b is None:
+        return None
+    def make():
+        va, _, _ = rt.read_ply(a)
+        vb, _, _ = rt.read_ply(b)
+        return cKDTree(vb).query(va)[0].astype(np.float32).tobytes()
+    return _cached(a.with_suffix(".drift"), make)        # next to the damaged mesh, so it follows the corrector version
+
+
 def region_overlay(s, e, v, c):
     """Scan points of each REALY region projected into the shown photo (same 640 px thumbnail as /api/photo)."""
+    return json.loads(_cached(CACHE / "_regions" / f"{s}_{e:02d}_{v}" / f"{c}.json",
+                              lambda: json.dumps(_region_overlay(s, e, v, c)).encode()))
+
+
+def _region_overlay(s, e, v, c):
     from src.facescape.regions import region_masks
     case = d.case(s, e, v, c)
     h, w = case.image().shape[:2]
@@ -221,10 +297,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _send(self, body, ctype, code=200):
+    def _send(self, body, ctype, code=200, store=True):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store" if ctype.startswith("application/json") else "max-age=3600")
+        self.send_header("Cache-Control", "no-store" if ctype.startswith("application/json") or not store else "max-age=3600")
         self.end_headers()
         self.wfile.write(body)
 
@@ -248,6 +324,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             v, c = q.get("v", "front"), q.get("c", "clean")
             if s not in SHOWABLE or v not in VIEWS or c not in CONDITIONS or e not in EXPRESSIONS:
                 return self._send(b'{"error": "not allowed"}', "application/json", 403)
+            if q.get("m", "deca") not in ("gt",) + tuple(MODELS) + CORR_MESH:
+                return self._send(b'{"error": "unknown model"}', "application/json", 403)
             if u.path == "/api/photo":
                 return self._send(photo_png(s, e, v, c), "image/png")
             if u.path == "/api/mesh":
@@ -255,6 +333,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if path is None:
                     return self._send(json.dumps({"error": err}).encode(), "application/json", 404)
                 return self._send(path.read_bytes(), "application/octet-stream")
+            if u.path == "/api/drift":
+                body = drift(q.get("m", "deca"), s, e, v, c)
+                if body is None:
+                    return self._send(b'{"error": "no mesh"}', "application/json", 404)
+                return self._send(body, "application/octet-stream", store=False)
             if u.path == "/api/regions":
                 return self._send(json.dumps(region_overlay(s, e, v, c)).encode(), "application/json")
             if u.path == "/api/region_table":
@@ -287,10 +370,41 @@ def prebuild(workers=2):
                 print(f"prebuild {i}/{len(jobs)}", flush=True)
 
 
+def prebuild_small():
+    """Fill the photo / region-overlay / drift caches for every showable photo (needs the meshes already cached).
+    Runs in this process, one item at a time: light on memory."""
+    names = list(MODELS) + list(CORR_MESH)
+    t0, n = time.time(), 0
+    for s in SHOWABLE:
+        for e in EXPRESSIONS:
+            for v in VIEWS:
+                STATE.mesh("gt", s, e, v, "clean")
+                for c in CONDITIONS:
+                    for f, a in ((photo_png, ()), (region_overlay, ())):
+                        try:
+                            f(s, e, v, c)
+                        except Exception as exc:
+                            print("skip", f.__name__, s, e, v, c, exc, flush=True)
+                    for m in names:
+                        if m == "vits" or (m in CORR_MESH and not (CACHE / CORR_SCORES[m[:-5]].parent.name / f"{s}_{e:02d}_{v}" / f"{c}.ply").exists()):
+                            continue
+                        try:
+                            drift(m, s, e, v, c)
+                        except Exception as exc:
+                            print("skip drift", m, s, e, v, c, exc, flush=True)
+                    n += 1
+                print(f"{time.strftime('%H:%M')} {s}_{e:02d}_{v} done ({n} photo versions, {time.time() - t0:.0f}s)", flush=True)
+    print("prebuild_small done", flush=True)
+
+
 if __name__ == "__main__":
     if "--prebuild" in sys.argv:
         prebuild(int(os.environ.get("TRUEFACE3D_EXPLORER_WORKERS", "2")))
         sys.exit(0)
+    if "--prebuild-small" in sys.argv:
+        prebuild_small()
+        sys.exit(0)
+    threading.Thread(target=STATE.table, daemon=True).start()     # load the score tables before the first click
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     print(f"TrueFace3D explorer on http://localhost:{PORT}/", flush=True)
     srv.serve_forever()

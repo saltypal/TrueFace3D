@@ -1,5 +1,6 @@
 """DECA code corrector: nudge the FLAME codes DECA reads from a damaged photo towards the codes it reads from the
-clean photo of the same face (no priors, no images: codes + blind photo-quality measures only).
+clean photo of the same face (no priors, no images: codes + blind photo-quality measures only; with --damage-known
+also the damage type and severity, the demo setting where the damage is given rather than detected).
 
 Input  : damaged shape (100) + expression (50) + jaw pose (3) + 6 blind quality measures of the photo.
 Output : a correction added to those codes (the last layer starts at zero, so the untrained model changes nothing).
@@ -74,6 +75,21 @@ def pairs(df: pd.DataFrame):
     return d
 
 
+PROFILE_IDS = ["clean", "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "R1", "R2", "R3", "R4"]
+
+
+def damage_features(d: pd.DataFrame) -> np.ndarray:
+    """Known damage (demo setting: the damage type is given, not detected): one-hot damage type (clean included)
+    + one-hot severity (all zero for clean)."""
+    prof = d.condition.str.split("_").str[0].to_numpy()
+    sev = d.condition.str.extract(r"_s(\d)$")[0].fillna(0).astype(int).to_numpy()
+    x = np.zeros((len(d), len(PROFILE_IDS) + 3), np.float32)
+    x[np.arange(len(d)), [PROFILE_IDS.index(p) for p in prof]] = 1
+    m = sev > 0
+    x[np.flatnonzero(m), len(PROFILE_IDS) + sev[m] - 1] = 1
+    return x
+
+
 def quality_features(d: pd.DataFrame, stats=None):
     x = d[QUALITY].to_numpy(np.float32).copy()
     x[:, 0] = np.log1p(x[:, 0]); x[:, 3] = np.log1p(x[:, 3])
@@ -140,6 +156,8 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--clean-weight", type=float, default=1.0, help="loss weight of clean->clean pairs")
     ap.add_argument("--tag", default="", help="suffix for the output files")
+    ap.add_argument("--damage-known", action="store_true",
+                    help="also give the corrector the damage type and severity (demo setting; no detector)")
     a = ap.parse_args()
     torch.manual_seed(0); t0 = time.time()
     tr_root, te_root, q_tr, q_te, n_shape = MODELS[a.model]
@@ -151,11 +169,14 @@ def main():
     print(f"pairs: train {len(tr)} ({len(subj) - VAL_SUBJECTS} people), val {len(va)} ({sorted(val_s)}), "
           f"test {len(te)} | load {time.time() - t0:.0f}s", flush=True)
     qtr, stats = quality_features(tr)
+    extra = (lambda d: damage_features(d)) if a.damage_known else (lambda d: np.zeros((len(d), 0), np.float32))
+    qf = lambda d, st=None: np.concatenate([quality_features(d, st)[0], extra(d)], 1)
+    qtr = qf(tr)
     T = lambda d, q: (torch.from_numpy(np.stack(d.code.to_numpy())), torch.from_numpy(q),
                       torch.from_numpy(np.stack(d.target.to_numpy())),
                       torch.from_numpy(np.where(d.condition.to_numpy() == "clean", a.clean_weight, 1.0).astype(np.float32)))
-    Xtr, Xva, Xte = T(tr, qtr), T(va, quality_features(va, stats)[0]), T(te, quality_features(te, stats)[0])
-    flame, model = Flame(n_shape), Corrector(n_code=n_shape + 53)
+    Xtr, Xva, Xte = T(tr, qtr), T(va, qf(va, stats)), T(te, qf(te, stats))
+    flame, model = Flame(n_shape), Corrector(n_code=n_shape + 53, n_q=qtr.shape[1])
     w, reg = region_weights()
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
@@ -193,7 +214,8 @@ def main():
             print(f"ep {ep:3d} train {tot / len(perm):.4f} | val damaged weighted mm before {v_before:.4f} "
                   f"after {v_after:.4f} ({100 * (v_after / v_before - 1):+.1f}%) | {time.time() - t0:.0f}s", flush=True)
     model.load_state_dict(best_state)
-    torch.save({"state": best_state, "quality_stats": [s.tolist() for s in stats]}, OUT / f"{a.model}_corrector{a.tag}.pt")
+    torch.save({"state": best_state, "quality_stats": [s.tolist() for s in stats], "damage_known": a.damage_known},
+               OUT / f"{a.model}_corrector{a.tag}.pt")
 
     # Test: the 6 held-out people. Distance to the own-clean mesh, per region, before vs after.
     e = evaluate(Xte)

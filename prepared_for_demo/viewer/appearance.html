@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appearance</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;600&display=swap">
+<style>
+  :root { --bg:#14161b; --panel:#1c1f26; --panel2:#242832; --text:#e6e7ea; --muted:#8f96a3; --accent:#7aa7ff;
+          --line:#2f3541; --worse:255,105,90; --better:90,200,150; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 Inter, system-ui, sans-serif; }
+  main { display:grid; grid-template-columns:270px 1fr; min-height:100vh; }
+  #left { background:var(--panel); border-right:1px solid var(--line); padding:12px; }
+  #right { padding:14px 20px 40px; min-width:0; }
+  h2 { font-size:15px; margin:4px 0 6px; } h3 { font-size:11px; text-transform:uppercase; letter-spacing:.6px;
+  color:var(--muted); margin:16px 0 6px; font-weight:600; }
+  p, li { color:var(--muted); max-width:820px; } b, strong { color:var(--text); }
+  .seg { display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; width:max-content; }
+  .seg button { background:none; color:var(--muted); border:0; padding:5px 11px; cursor:pointer; font:inherit; }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--panel2); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  select { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font:inherit; width:100%; }
+  #cond { display:grid; grid-template-columns:1fr repeat(3,34px); gap:3px; font-size:11.5px; align-items:center; }
+  #cond button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:2px 0; cursor:pointer; font:inherit; }
+  #cond button.on { border-color:var(--accent); background:#2b3550; }
+  #cond .clean { grid-column:1 / span 4; }
+  #row { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; margin-top:8px; }
+  figure { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  figure img { width:100%; display:block; aspect-ratio:1; object-fit:cover; background:#181a1f; }
+  figcaption { padding:6px 8px 8px; font-size:12px; } figcaption .n { color:var(--muted); font-size:11.5px; }
+  figure.ours { border-color:var(--accent); }
+  .good { color:rgb(var(--better)); } .bad { color:rgb(var(--worse)); }
+  table { border-collapse:collapse; font-size:12.5px; margin-top:4px; }
+  th, td { padding:4px 10px; border-bottom:1px solid var(--line); text-align:right; }
+  th:first-child, td:first-child { text-align:left; } th { color:var(--muted); font-weight:600; }
+  tr.ours td { color:var(--text); font-weight:600; background:#222a3a; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start; }
+  #wimg { width:100%; max-width:720px; border-radius:8px; border:1px solid var(--line); display:block; }
+  .note { font-size:12px; color:var(--muted); }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } #row { grid-template-columns:repeat(2,1fr); } .cols { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="left">
+    <h3 style="margin-top:2px">Person</h3><div class="seg" id="subj"></div>
+    <h3>Expression</h3><select id="expr"></select>
+    <h3>Damage (mild / medium / strong)</h3><div id="cond"></div>
+    <p class="note" style="margin-top:14px">Front camera. ΔE = colour difference to the real skin colour after one
+    brightness match (under ~5 is hard to see), on the points the photo sees. Grey = no colour available.</p>
+  </section>
+  <section id="right">
+    <h2 id="title"></h2>
+    <div id="row"></div>
+    <p id="verdict" style="margin-top:10px"></p>
+
+    <h3>How our colour is made (no training, studio light kept)</h3>
+    <ol style="margin:0;padding-left:18px">
+      <li><b>Paste the photo</b> on SMIRK's 3D face: every point reads the photo pixel it lands on.</li>
+      <li><b>Noise check:</b> if the pasted colours are grainy, smooth them over the face; if very grainy, blend toward TRUST's skin colour.</li>
+      <li><b>Haze check:</b> if the colours are washed out, bring the colour saturation back.</li>
+      <li><b>Hidden points</b> (side of the face the photo can't see) take TRUST's skin colour.</li>
+    </ol>
+
+    <div class="cols">
+      <div>
+        <h3>All test photos (6 people, 4 expressions, 3 cameras)</h3>
+        <table id="tab"></table>
+        <p class="note">Skin tone = error of the skin-tone angle (ITA, degrees) on damaged photos. Face restorers
+        (GFPGAN, CodeFormer, Real-ESRGAN) don't help once the noise check is in. TRUST filling gives the better
+        skin tone over the whole face; DECA filling scores slightly better on the photo's own points.</p>
+      </div>
+      <div>
+        <h3>Per damage type (damaged photos, ΔE)</h3>
+        <table id="dtab"></table>
+      </div>
+    </div>
+
+    <h3>Wrinkles</h3>
+    <p>Do DECA / EMOCA draw <b>this person's</b> wrinkles? Bright = skin above the smooth surface, dark = below
+    (2–3 mm detail). Left: the real raw scan. Score = correlation with the person's own scan (1 = perfect, 0 = none).</p>
+    <img id="wimg" alt="wrinkles">
+    <p id="wtext"></p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const st = { s: 344, e: 2, c: "clean" };
+let D;
+const f3 = x => (x == null || isNaN(x)) ? "–" : x.toFixed(3);
+const fmt = x => (x == null || isNaN(x)) ? "–" : x.toFixed(2);
+
+function seg(el, items, cur, on) {
+  el.innerHTML = items.map(([v, t]) => `<button data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}">${t}</button>`).join("");
+  for (const b of el.children) b.onclick = () => { for (const x of el.children) x.classList.toggle("on", x === b); on(b.dataset.v); };
+}
+
+function condGrid() {
+  const names = [...new Set(D.conditions.filter(c => c.id !== "clean").map(c => c.id.split("_")[0]))];
+  let h = `<button class="clean ${st.c === "clean" ? "on" : ""}" data-c="clean">Clean photo</button>`;
+  for (const n of names) {
+    const nm = D.conditions.find(c => c.id.startsWith(n + "_")).name;
+    h += `<span>${nm}</span>` + [1, 2, 3].map(l => `<button data-c="${n}_s${l}" class="${st.c === `${n}_s${l}` ? "on" : ""}">${l}</button>`).join("");
+  }
+  $("cond").innerHTML = h;
+  for (const b of $("cond").querySelectorAll("button")) b.onclick = () => { st.c = b.dataset.c; condGrid(); show(); };
+}
+
+function show() {
+  const key = `${st.s}_${String(st.e).padStart(2, "0")}`, P = D.photos[`${key}_${st.c}`] || {};
+  const cname = st.c === "clean" ? "clean photo" : `${D.conditions.find(c => c.id === st.c).name}, level ${st.c.slice(-1)}`;
+  $("title").textContent = `${st.s} · ${D.expressions[st.e]} · ${cname}`;
+  const cards = [[`photo/${key}_${st.c}.jpg`, "Input photo", "", ""], [`${key}/gt.png`, "Real skin colour", "scan texture (answer key)", ""]];
+  for (const k of ["photo", "ours", "trust"]) {
+    const r = P[k];
+    cards.push([`${key}/${st.c}_${k}.png`, D.sources[k], r ? `ΔE ${fmt(r.de)} · tone ${r.tone.toFixed(1)}°` : "no mesh for this photo", k === "ours" ? "ours" : ""]);
+  }
+  $("row").innerHTML = cards.map(([src, t, n, cls]) =>
+    `<figure class="${cls}"><img src="appearance/${src}" alt="${t}" onerror="this.style.visibility='hidden'"><figcaption>${t}<br><span class="n">${n}</span></figcaption></figure>`).join("");
+  if (P.photo && P.ours && P.trust) {
+    const best = ["photo", "ours", "trust"].reduce((a, b) => P[a].de <= P[b].de ? a : b);
+    const gain = P.photo.de - P.ours.de;
+    $("verdict").innerHTML = `Closest colour here: <b>${D.sources[best]}</b>. ` +
+      (gain > 0.3 ? `Our colour fixes <span class="good">${gain.toFixed(1)} ΔE</span> of the pasted photo's error.`
+                  : P.photo.de > 9 ? `Our colour has <span class="bad">no fix</span> for this damage yet; it stays as the pasted photo.`
+                  : `The pasted photo is already good here, so our colour leaves it as it is.`) +
+      (P.mesh === "deca" ? " (SMIRK found no face; DECA's mesh stands in.)" : "");
+  } else $("verdict").textContent = "No 3D face was found in this photo, so there is no colour to show.";
+  const w = D.wrinkle_photo[key] || {};
+  $("wimg").src = `appearance/wrinkles/${key}.png`;
+  const S = D.summary.wrinkles;
+  $("wtext").innerHTML = `This photo: DECA ${f3(w.deca)}, EMOCA ${f3(w.emoca)}. All test photos: DECA ${f3(S.deca_own)}, EMOCA ${f3(S.emoca_own)}
+    with the person's own scan, ${f3(S.deca_other)} / ${f3(S.emoca_other)} with other people's. Two scans of the same person agree
+    at ${fmt(S.scan_same_person)} (other people ${fmt(S.scan_other_people)}), so real wrinkles are measurable; the models draw generic
+    folds, not the person's own. Caveat: SMIRK's mesh sits ~1 mm off the face, which may blur the match.`;
+}
+
+function tables() {
+  const T = D.summary.table;
+  $("tab").innerHTML = `<tr><th>Colour source</th><th>Clean ΔE</th><th>Damaged ΔE</th><th>Skin tone</th></tr>` +
+    T.map(r => `<tr class="${r.note === "ours" ? "ours" : ""}"><td>${r.name}</td><td>${fmt(r.clean)}</td><td>${fmt(r.damaged)}</td><td>${r.tone.toFixed(1)}°</td></tr>`).join("");
+  const nm = id => id === "clean" ? "Clean" : (D.conditions.find(c => c.id.startsWith(id + "_")) || {}).name || id;
+  $("dtab").innerHTML = `<tr><th>Damage</th><th>Pasted photo</th><th>Our colour</th><th>TRUST</th></tr>` +
+    D.summary.per_damage.map(r => {
+      const g = r.photo - r.ours;
+      return `<tr><td>${nm(r.damage)}</td><td>${fmt(r.photo)}</td><td class="${g > 0.3 ? "good" : ""}">${fmt(r.ours)}</td><td class="${r.trust_albedo < r.ours ? "good" : ""}">${fmt(r.trust_albedo)}</td></tr>`;
+    }).join("");
+}
+
+fetch("appearance/data.json").then(r => r.json()).then(d => {
+  D = d;
+  seg($("subj"), D.subjects.map(s => [s, s]), st.s, v => { st.s = +v; show(); });
+  $("expr").innerHTML = Object.entries(D.expressions).map(([k, v]) => `<option value="${k}" ${+k === st.e ? "selected" : ""}>${v}</option>`).join("");
+  $("expr").onchange = () => { st.e = +$("expr").value; show(); };
+  condGrid(); tables(); show();
+});
+</script>
+</body>
+</html>

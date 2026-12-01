@@ -94,7 +94,7 @@ def author_block(names, mails):
          f'<w:tblGrid>{"".join(f"<w:gridCol w:w=\"{w}\"/>" for _ in names)}</w:tblGrid><w:tr>')
     for k, n in enumerate(names):
         lines = [run(n, sz=22)] + [run(t, i=True, sz=20) for t in ("Amrita School of Artificial Intelligence", "Amrita Vishwa Vidyapeetham")] \
-            + [run("Bengaluru, India", sz=20), run(mails[k] if k < len(mails) else "", sz=18)]
+            + [run("Bengaluru, India", sz=20)] + [run(x, sz=16) for x in ((mails[k].split("@")[0], "@" + mails[k].split("@")[1]) if k < len(mails) else ())]
         x += f'<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/></w:tcPr>' + "".join(P(l, jc="center") for l in lines) + "</w:tc>"
     return x + "</w:tr></w:tbl>"
 
@@ -113,7 +113,7 @@ def table(rows, width, sz=16):
             b = f'<w:tcBorders>{rule("bottom", 4)}</w:tcBorders>' if k == 0 else ""
             num = k > 0 and c > 0 and re.fullmatch(r"[-+−\d.,%→ \[\]*—·]+", cell.strip() or "x")
             x += (f'<w:tc><w:tcPr><w:tcW w:w="{ws[c]}" w:type="dxa"/>{b}</w:tcPr>'
-                  + P(inline(cell, sz), jc="center" if (num or k == 0) else "left") + "</w:tc>")
+                  + P(inline(cell, sz), jc="center" if (num or k == 0) else "left", keep=k < len(rows) - 1) + "</w:tc>")
         x += "</w:tr>"
     return x + "</w:tbl>"
 
@@ -166,7 +166,7 @@ def build():
             if kind == "img":
                 path = ROOT / x
                 cap = nxt[1] if nxt[0] == "p" and nxt[1].startswith("*Fig.") else None
-                w, h = png_size(path); wide = w / h > 1.9 or "damages_all" in x
+                w, h = png_size(path); wide = any(k in x for k in ("damages_all", "architecture", "corrector_arch"))
                 if wide:
                     doc.columns(1)
                 doc.image(path, FULL_TW if wide else COL_TW)

@@ -19,6 +19,7 @@ JOURNAL = ROOT / "Journal.md"
 TEMPLATE = Path.home() / "Downloads" / "CourseProjectReport_LatexTemplate"
 MONTH = "December 2026"
 AUTHORS = [("Satya Srinivas Paladugu", "BL.AI.U4AID24063"), ("Roydon Vilber Rodrigues", "BL.AI.U4AID24059"), ("Prithvi S", "BL.AI.U4AID24076")]
+FACULTY = [("Suja P", "p_suja@amrita.edu")]   # co-author of the paper; not a student, so not on the report cover
 
 
 # ------------------------------------------------------------------ markdown -> blocks
@@ -224,8 +225,8 @@ def build_ieee():
     mails = re.findall(r"[\w.]+@[\w.]+", next(x for k, x in front if x.startswith("E-mail")))
     authors = r" \and ".join(
         f"\\IEEEauthorblockN{{{n}}}\n\\IEEEauthorblockA{{\\textit{{Amrita School of Artificial Intelligence}} \\\\\n"
-        f"\\textit{{Amrita Vishwa Vidyapeetham}}\\\\\nBengaluru, India \\\\\n\\texttt{{\\small {esc(mails[k])}}}}}"
-        for k, (n, _) in enumerate(AUTHORS))
+        f"\\textit{{Amrita Vishwa Vidyapeetham}}\\\\\nBengaluru, India \\\\\n\\texttt{{\\footnotesize {esc(mails[k].split('@')[0])}\\\\@{esc(mails[k].split('@')[1])}}}}}"
+        for k, (n, _) in enumerate(AUTHORS + FACULTY))
     body, parent = [], None
     skip = {"References", "Appendix A. Reproducibility", "B. Modules"}
     for lvl, head, blocks in secs:

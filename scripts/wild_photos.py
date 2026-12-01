@@ -13,6 +13,7 @@ drift from SMIRK's mesh of the clean photo (same as the explorer's "Drift from c
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -25,11 +26,13 @@ sys.path.insert(0, str(HERE))
 MAIN = Path("/mnt/DataBunker/TrueFace3D")                 # main checkout: holds third_party/smirk for the worker
 PY = MAIN / ".venv-linux/bin/python"
 DATA = Path("/mnt/DataBunker/wild_photos")
-VIEW = HERE / "prepared_for_demo/viewer/cache/wild"
+VIEW = Path(os.environ.get("WILD_VIEW", HERE / "prepared_for_demo/viewer/cache/wild"))   # viewer cache to write
 PHOTOS = {"son": MAIN / "manual_tests/photos/SON.jpeg", "speed": MAIN / "manual_tests/photos/speed.jpeg",
           "vijay": MAIN / "manual_tests/photos/vijay.png", "raydon": MAIN / "manual_tests/photos/raydon.jpeg",
-          "churchst": MAIN / "manual_tests/photos/churchst.jpeg", "satya": MAIN / "manual_tests/photos/Satya_High.jpeg"}
-NAMES = {"son": "SON", "speed": "Speed", "vijay": "Vijay", "raydon": "Raydon", "churchst": "ChurchSt", "satya": "Satya"}
+          "churchst": MAIN / "manual_tests/photos/churchst.jpeg", "satya": MAIN / "manual_tests/photos/Satya_High.jpeg",
+          "photo7": DATA / "originals/photo7.png"}
+NAMES = {"son": "SON", "speed": "Speed", "vijay": "Vijay", "raydon": "Raydon", "churchst": "ChurchSt", "satya": "Satya",
+         "photo7": "Photo 7"}
 # SMIRK's five worst damage types on the benchmark (paired scan-error increase, mean over the 3 strengths)
 DAMAGES = ["R1", "C05", "C08", "R2", "C01"]
 CONDS = ["clean"] + [f"{p}_s{s}" for p in DAMAGES for s in (1, 2, 3)]

@@ -484,3 +484,116 @@ def damage_brief(m):
     display(Markdown(f"**In short:** {name} gets **{D.delta_mm.mean():+.3f} mm** worse on average ({100 * D.delta_mm.mean() / clean_mu:.1f}% of its clean error); "
                      f"worst under **{', '.join(top)}**" + (f", mostly on the **{reg.idxmax()}**" if reg is not None else "") +
                      f"; {worse:.1f}% of damaged photos get more than 0.5 mm worse."))
+
+
+# ------------------------------------------------------------------ illustrated pipelines (real artifacts, v2 notebooks)
+def _net_icon(ax, encoders, color):
+    """Draw 1-3 encoders as CNN-style trapezoids (wide input → narrow code), stacked vertically."""
+    from matplotlib.patches import Polygon
+    ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.axis("off")
+    n = len(encoders); h = 0.9 / n
+    for k, (name, sub) in enumerate(encoders):
+        y0 = 0.95 - (k + 1) * h; cy = y0 + h / 2; H = h * 0.62
+        ax.add_patch(Polygon([(0.08, cy - H / 2), (0.92, cy - H / 5), (0.92, cy + H / 5), (0.08, cy + H / 2)],
+                             closed=True, fc=color, ec="k", alpha=0.85, lw=1.2))
+        for x in np.linspace(0.2, 0.8, 6):           # layer lines
+            hh = H / 2 - (H / 2 - H / 5) * (x - 0.08) / 0.84
+            ax.plot([x, x], [cy - hh, cy + hh], color="white", lw=1, alpha=0.7)
+        ax.text(0.5, cy, name, ha="center", va="center", color="white", fontsize=9, fontweight="bold")
+        ax.text(0.5, cy - H / 2 - 0.02, sub, ha="center", va="top", fontsize=7.5, color="#333")
+
+
+def _codes(fig, rect, groups):
+    """Mini bar charts stacked in rect=(x, y, w, h): groups = [(label, values, colour)]."""
+    x, y, w, h = rect; n = len(groups); gh = h / n
+    for k, (lab, val, c) in enumerate(groups):
+        a = fig.add_axes([x, y + h - (k + 1) * gh + gh * 0.18, w, gh * 0.62])
+        v = np.asarray(val, float).ravel()
+        a.bar(range(len(v)), v, color=c, width=0.9); a.axhline(0, color="k", lw=0.4)
+        a.set_xticks([]); a.set_yticks([]); [s.set_visible(False) for s in a.spines.values()]
+        a.set_title(f"{lab} ({len(v)})", fontsize=7.5, loc="left", pad=1)
+
+
+def illustrate(m, image_id="344_01_front"):
+    """One strip of real artifacts for model m: photo + detection → crop → network → codes → mesh → error vs scan."""
+    from matplotlib.patches import FancyArrowPatch
+    z = native(m); fd = fit_dir(m); ph = photo(); c = COL[m]
+    it = cached(m, image_id)
+    F_ = flame_faces() if m != "hrn" else None
+    panels = []                                    # (kind, weight, title, payload)
+    if m in ("deca", "emoca"):
+        b = z["detected_box"]
+        panels += [("photo", 1.0, "1 · photo + face box", ("box", b)), ("img", 0.9, "2 · crop 224×224", plt.imread(fd / "native/crop.png"))]
+        enc = [("ResNet-50", "one encoder → all codes")] if m == "deca" else [("DECA encoder", "shape, pose, camera, light"), ("Expression enc.", "2nd ResNet-50 → 50 expr.")]
+        panels += [("net", 1.0, "3 · encoder" + ("s" if m == "emoca" else ""), enc)]
+        g = [("shape β", z["shape"], "#4c72b0"), ("expression ψ", z["exp"], "#dd8452"), ("pose θ", z["pose"], "#55a868"),
+             ("camera", z["cam"], "#8172b3"), ("texture", z["tex"], "#937860"), ("light", z["light"], "#da8bc3")]
+        panels += [("codes", 1.2, "4 · codes (236)", g)]
+        v = flame_decode(z["shape"], z["exp"], np.r_[0, 0, 0, z["pose"][3:]], n_shape=100)[0]
+    elif m == "mica":
+        inp = z["arcface_input"].transpose(1, 2, 0); inp = (inp - inp.min()) / np.ptp(inp)
+        if inp[..., 0].mean() < inp[..., 2].mean(): inp = inp[..., ::-1]
+        ident = np.load(fd / "native/identity.npy")
+        panels += [("photo", 1.0, "1 · photo + 5 keypoints", ("pts", z["detected_landmarks"])), ("img", 0.9, "2 · aligned 112×112", inp),
+                   ("net", 1.0, "3 · face recognition", [("ArcFace", "ResNet-100, frozen")]),
+                   ("grid", 0.9, "4 · identity code (512)", z["arcface"].reshape(16, 32)),
+                   ("net", 0.8, "5 · mapping", [("MLP", "512 → 300")]),
+                   ("codes", 1.0, "6 · FLAME shape", [("shape β", ident, c), ("expression: always 0", np.zeros(50), "#bbb")])]
+        v = flame_decode(ident, n_shape=300)[0]
+    elif m == "smirk":
+        panels += [("photo", 1.0, "1 · photo + 478 MediaPipe points", ("pts", z["mediapipe_landmarks"])),
+                   ("img", 0.9, "2 · crop 224×224", plt.imread(fd / "native/crop.png")),
+                   ("net", 1.0, "3 · three encoders", [("Pose enc.", "MobileNet-v3 → pose, cam"), ("Shape enc.", "→ 300 shape"), ("Expr. enc.", "→ expr, jaw, eyelids")]),
+                   ("codes", 1.2, "4 · codes (361)", [("shape β", z["shape_params"], "#4c72b0"), ("expression ψ", z["expression_params"], "#dd8452"),
+                                                     ("jaw", z["jaw_params"], "#55a868"), ("eyelids", z["eyelid_params"], "#c44e52"),
+                                                     ("head pose", z["pose_params"], "#8172b3"), ("camera", z["cam"], "#937860")])]
+        v = flame_decode(z["shape_params"], z["expression_params"], np.r_[0, 0, 0, z["jaw_params"]], n_shape=300)[0]
+    elif m == "hrn":
+        parts = hrn_split(z["coeffs"])
+        vc, fb = bfm_decode(parts["identity"], parts["expression"])
+        dm = z["deformation_map"].transpose(1, 2, 0); dm = (dm - dm.min()) / np.ptp(dm)
+        panels += [("photo", 1.0, "1 · photo (68 landmarks →\naligned 224 face)", ("none", None)),
+                   ("net", 1.0, "2 · coarse encoder", [("ResNet-50", "→ 257 BFM coefficients")]),
+                   ("codes", 1.1, "3 · BFM codes (257)", [(k, v_, col) for (k, v_), col in zip(parts.items(), ["#4c72b0", "#dd8452", "#937860", "#55a868", "#da8bc3", "#8172b3"])]),
+                   ("mesh", 1.0, "4 · coarse BFM face", (vc, fb)),
+                   ("img", 0.9, "5 · mid U-Net: 64×64\nUV deformation", dm),
+                   ("gray", 0.9, "6 · high U-Net: 256×256\nUV displacement", z["displacement_map"][0])]
+        v = None
+    if v is not None:
+        panels += [("mesh", 1.0, "5 · FLAME mesh" if m != "mica" else "7 · neutral FLAME mesh", (v * 1000, F_))]
+    if it is not None:
+        panels += [("err", 1.0, f"error vs real scan\n{it['mean_mm']:.2f} mm mean", it)]
+    W = sum(p[1] for p in panels); gap = 0.022
+    fig = plt.figure(figsize=(2.7 * W + 1, 4.6)); x = 0.01; avail = 0.98 - gap * (len(panels) - 1); boxes = []
+    for kind, w, title, pay in panels:
+        ww = avail * w / W; rect = [x, 0.06, ww, 0.72]; boxes.append(rect)
+        if kind == "codes":
+            _codes(fig, rect, pay)
+        else:
+            a = fig.add_axes(rect)
+            if kind == "photo":
+                a.imshow(ph)
+                if pay[0] == "box":
+                    bb = pay[1]; a.add_patch(plt.Rectangle(bb[:2], bb[2] - bb[0], bb[3] - bb[1], fill=False, ec="#00e5ff", lw=2))
+                elif pay[0] == "pts":
+                    p = np.asarray(pay[1]).reshape(-1, 2); a.scatter(*p.T, s=4 if len(p) > 100 else 18, c="#00e5ff")
+                a.axis("off")
+            elif kind == "img":
+                a.imshow(pay); a.axis("off")
+            elif kind == "gray":
+                lim = np.percentile(np.abs(pay - np.median(pay)), 99); a.imshow(pay, cmap="gray", vmin=np.median(pay) - lim, vmax=np.median(pay) + lim); a.axis("off")
+            elif kind == "grid":
+                a.imshow(pay, cmap="RdBu_r"); a.axis("off")
+            elif kind == "net":
+                _net_icon(a, pay, c)
+            elif kind == "mesh":
+                render(a, pay[0], pay[1])
+            elif kind == "err":
+                render(a, pay["vertices"], pay["faces"], colors=pay["colors"])
+        fig.text(x + ww / 2, 0.84, title, ha="center", va="bottom", fontsize=9.5, fontweight="bold")
+        x += ww + gap
+    for r0, r1 in zip(boxes[:-1], boxes[1:]):
+        fig.patches.append(FancyArrowPatch((r0[0] + r0[2] - 0.004, 0.42), (r1[0] + 0.004, 0.42), transform=fig.transFigure,
+                                           arrowstyle="-|>", mutation_scale=18, color="#444", lw=1.8))
+    fig.text(0.01, 0.97, f"{NAMES[m]} ({YEAR[m]}): what actually happens to this photo", fontsize=14, fontweight="bold", va="top", color=c)
+    save(fig, f"ill_{m}"); plt.show()

@@ -223,7 +223,7 @@ the final mesh against the real scan{' → DECA detail and appearance (DECA albe
     setup = code(SETUP + (r'''
 PHOTO = pt.photo(344, 1, "front")
 plt.figure(figsize=(4, 4)); plt.imshow(PHOTO); plt.axis("off"); plt.title("input: 344 · neutral · front · clean"); plt.show()''' if m in ("deca", "hrn") else PRELUDE))
-    body = sec[:-1] + (deca_extras() if m == "deca" else []) + sec[-1:]
+    body = [sec[0], code(f'pt.illustrate("{m}")')] + sec[2:-1] + (deca_extras() if m == "deca" else []) + sec[-1:]
     return [head, setup] + body + damage_cells(m)
 
 
@@ -390,7 +390,7 @@ versions).
     cells = [head, code(SETUP + PRELUDE)]
     for m in ["emoca", "mica", "hrn", "smirk"]:
         sec = mp.model_section(m)            # [title md, pipeline, codes, steps, final]
-        cells += [sec[0], sec[1], sec[2], sec[4], md(f"#### {pt_name(m)} under damage"), code(f'pt.damage_brief("{m}")')]
+        cells += [sec[0], code(f'pt.illustrate("{m}")'), md(f"#### {pt_name(m)} under damage"), code(f'pt.damage_brief("{m}")')]
     cells += [md("---\n## The four (and DECA) side by side"), code(FOUR_SUMMARY),
               md("""**Take-away:** MICA and EMOCA lean on a prior (a face-recognition code, DECA's identity), so they barely move under
 damage; HRN and SMIRK follow the pixels closely, which makes them precise on clean photos and the most hurt by bad

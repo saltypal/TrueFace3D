@@ -9,7 +9,7 @@ For subjects 340 and 344 (the only ones shown in public), 4 expressions, front c
 "Our colour" = pasted photo -> noise gate + de-haze, TRUST albedo fills what the photo can't see (studio light kept).
 Every ΔE is after one brightness gain, on the scan points the photo sees (the benchmark's main number).
 
-    FACESCAPE_C=/mnt/DataBunker/facescape_c_full .venv-linux/bin/python prepared_for_demo/build_appearance_demo.py
+    FACESCAPE_C=/mnt/DataBunker/facescape_c_full .venv-linux/bin/python prepared_for_demo/builders/build_appearance_demo.py
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 os.environ.setdefault("FACESCAPE_C", "/mnt/DataBunker/facescape_c_full")
 from src.appearance import smirk_bench as sb, score_vertex as sv  # noqa: E402

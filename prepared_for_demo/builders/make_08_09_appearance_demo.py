@@ -5,16 +5,16 @@
 They only read the pre-rendered files in viewer/appearance/ (build_appearance_demo.py), so they run in seconds.
 Pictures show subjects 340 and 344 only.
 
-    .venv-linux/bin/python prepared_for_demo/make_08_09_appearance_demo.py
-    .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace prepared_for_demo/08_appearance_colour.ipynb
-    .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace prepared_for_demo/09_appearance_wrinkles.ipynb
+    .venv-linux/bin/python prepared_for_demo/builders/make_08_09_appearance_demo.py
+    .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace prepared_for_demo/appearance/08_appearance_colour.ipynb
+    .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace prepared_for_demo/appearance/09_appearance_wrinkles.ipynb
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -22,7 +22,7 @@ SETUP = '''import json
 from pathlib import Path
 import pandas as pd, matplotlib.pyplot as plt
 from PIL import Image
-here = Path.cwd() if (Path.cwd() / "viewer").is_dir() else Path.cwd() / "prepared_for_demo"
+here = next(p for p in (Path.cwd(), Path.cwd().parent, Path.cwd() / "prepared_for_demo") if (p / "viewer").is_dir())
 A = here / "viewer" / "appearance"
 D = json.loads((A / "data.json").read_text())
 NAME = {c["id"].split("_")[0]: c["name"] for c in D["conditions"]}
@@ -131,6 +131,6 @@ pd.DataFrame({"same person": [S["scan_same_person"]], "different people": [S["sc
 
 
 if __name__ == "__main__":
-    save(HERE / "08_appearance_colour.ipynb", colour())
-    save(HERE / "09_appearance_wrinkles.ipynb", wrinkles())
+    save(HERE / "appearance" / "08_appearance_colour.ipynb", colour())
+    save(HERE / "appearance" / "09_appearance_wrinkles.ipynb", wrinkles())
     print("wrote 08 and 09")

@@ -1,6 +1,6 @@
 """Per-vertex scan-error maps for one subject's benchmark fits (all expressions, views, degradations), cached.
 
-    .venv-linux/bin/python prepared_for_demo/precompute_errors.py --models deca mica emoca smirk vits --subject 344
+    .venv-linux/bin/python prepared_for_demo/builders/precompute_errors.py --models deca mica emoca smirk vits --subject 344
 
 Writes /mnt/DataBunker/demo_cache/errors_<model>_<subject>_<protocol>.npz: one float16 array (11,783 face vertices)
 per "<condition>|<image_id>", plus the mean. The model notebooks draw error maps from this cache.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent))
 os.environ.setdefault("FACESCAPE_C", "/mnt/DataBunker/facescape_c_full")
 CACHE = Path(os.environ.get("TRUEFACE3D_DEMO_CACHE", "/mnt/DataBunker/demo_cache"))

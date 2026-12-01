@@ -1,8 +1,8 @@
-"""Generate prepared_for_demo/06_appearance_scoring.ipynb: how one photo's skin colour is scored per scan vertex.
+"""Generate prepared_for_demo/appearance/06_appearance_scoring.ipynb: how one photo's skin colour is scored per scan vertex.
 
-    .venv-linux/bin/python prepared_for_demo/make_06_appearance_scoring.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_06_appearance_scoring.py
     TRUEFACE3D_NO_BROWSER=1 .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace \
-        prepared_for_demo/06_appearance_scoring.ipynb
+        prepared_for_demo/appearance/06_appearance_scoring.ipynb
 
 Stage 2, step 1. Every step of src/appearance/score_vertex.py is redone in the open on one photo of subject 344
 (publishable), with a plot per step, and the final numbers are checked against the module's own one-call scorer.
@@ -13,7 +13,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -48,7 +48,7 @@ with no new registration.
 We follow subject 344, expression 3 (*mouth stretch*), front camera, the same photo as notebook 05."""),
         code('''import os, sys, time
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))          # prepared_for_demo/
+sys.path.insert(0, str(Path.cwd().parent))          # prepared_for_demo/
 import demo_tools as d                       # puts the repo on sys.path
 if not (d.REPO / "third_party" / "DECA" / "data").is_dir():   # running from a worktree: use the main checkout's
     os.environ.setdefault("TRUEFACE3D_THIRD_PARTY", "/mnt/DataBunker/TrueFace3D/third_party")
@@ -240,4 +240,4 @@ display(deg.pivot(index="condition", columns="source", values="ita_err").round(1
 
 
 if __name__ == "__main__":
-    print(save(HERE / "06_appearance_scoring.ipynb", cells()))
+    print(save(HERE / "appearance" / "06_appearance_scoring.ipynb", cells()))

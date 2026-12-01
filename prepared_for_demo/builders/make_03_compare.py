@@ -1,13 +1,13 @@
-"""Generate prepared_for_demo/03_all_models_compared.ipynb: every model, every degradation, every metric.
+"""Generate prepared_for_demo/archive/notebooks/03_all_models_compared.ipynb: every model, every degradation, every metric.
 
-    .venv-linux/bin/python prepared_for_demo/make_03_compare.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_03_compare.py
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -29,7 +29,7 @@ distance from the scan's 11,783 face points to the predicted surface, in mm. Low
 Every number below is computed from the stored fits when the notebook runs; nothing is typed in by hand."""),
         code('''import sys
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parents[1]))
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 import demo_tools as d
 from src.facescape import report
@@ -181,4 +181,4 @@ print(f"Single worst damage setting: {worst.model} under {worst.condition}: +{wo
 
 
 if __name__ == "__main__":
-    print(save(HERE / "03_all_models_compared.ipynb", cells()))
+    print(save(HERE / "archive" / "notebooks" / "03_all_models_compared.ipynb", cells()))

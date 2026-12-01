@@ -1,8 +1,8 @@
-"""Generate prepared_for_demo/07_appearance_benchmark.ipynb: the SMIRK appearance benchmark (colour + wrinkles).
+"""Generate prepared_for_demo/appearance/07_appearance_benchmark.ipynb: the SMIRK appearance benchmark (colour + wrinkles).
 
-    .venv-linux/bin/python prepared_for_demo/make_07_appearance_benchmark.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_07_appearance_benchmark.py
     TRUEFACE3D_NO_BROWSER=1 FACESCAPE_C=/mnt/DataBunker/facescape_c_full .venv-linux/bin/jupyter nbconvert \
-        --to notebook --execute --inplace prepared_for_demo/07_appearance_benchmark.ipynb
+        --to notebook --execute --inplace prepared_for_demo/appearance/07_appearance_benchmark.ipynb
 
 Reads the outputs of scripts/appearance_smirk_stage1.py / _stage2.py / _wrinkles.py and build_scan_detail.py under
 /mnt/DataBunker/appearance_full. Pictures show only subject 344 (publishable). Executed copies stay local.
@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -51,7 +51,7 @@ positive). Score: Pearson r on the wrinkle band (minus a 64-point local mean), f
 the other five people's scans with the same expression. Only `r_own > r_other` shows person-specific wrinkles."""),
         code('''import os, sys
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parent))
 import demo_tools as d
 if not (d.REPO / "third_party" / "DECA" / "data").is_dir():
     os.environ.setdefault("TRUEFACE3D_THIRD_PARTY", "/mnt/DataBunker/TrueFace3D/third_party")
@@ -223,5 +223,5 @@ summary and the numbers quoted there."""),
 
 
 if __name__ == "__main__":
-    save(HERE / "07_appearance_benchmark.ipynb", cells())
-    print("wrote", HERE / "07_appearance_benchmark.ipynb")
+    save(HERE / "appearance" / "07_appearance_benchmark.ipynb", cells())
+    print("wrote", HERE / "appearance" / "07_appearance_benchmark.ipynb")

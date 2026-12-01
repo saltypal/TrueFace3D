@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrueFace3D Study Guide</title>
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['$$','$$']]}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1f;--mut:#5b5b66;--acc:#2f5fb3;--card:#fff;--line:#e3e0d8;--code:#f2efe8;--warn:#fff4e0;--ok:#eaf6ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181b;--fg:#e9e7e2;--mut:#a3a3ad;--acc:#8fb2ff;--card:#202226;--line:#33353b;--code:#262830;--warn:#3a2f1c;--ok:#1f3326}}
+body{background:var(--bg);color:var(--fg);font:16.5px/1.62 Georgia,'Iowan Old Style',serif;margin:0}
+main{max-width:1060px;margin:0 auto;padding:24px 16px 120px}
+h1{font:700 2.1rem/1.2 system-ui,sans-serif;margin:.2em 0}
+h2{font:700 1.55rem/1.25 system-ui,sans-serif;margin:2.4em 0 .5em;padding-top:.6em;border-top:2px solid var(--line)}
+h3{font:650 1.18rem/1.3 system-ui,sans-serif;margin:1.7em 0 .4em;color:var(--acc)}
+h4{font:650 1rem system-ui,sans-serif;margin:1.2em 0 .3em}
+code,pre{font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace;background:var(--code);border-radius:4px}
+code{padding:1px 4px} pre{padding:10px 12px;overflow-x:auto}
+figure{margin:18px 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px}
+figure img{width:100%;height:auto;display:block}
+figcaption{font:14px/1.45 system-ui,sans-serif;color:#444;padding:6px 4px 2px}
+table{border-collapse:collapse;margin:12px 0;font:14.5px/1.4 system-ui,sans-serif;width:100%;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top} th{background:var(--code)}
+.box{border-left:4px solid var(--acc);background:var(--card);padding:10px 14px;margin:14px 0;border-radius:4px}
+.warn{border-left-color:#d08a1c;background:var(--warn)} .ok{border-left-color:#3c9a5f;background:var(--ok)}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 18px;font:14.5px/1.6 system-ui,sans-serif}
+nav.toc ol{margin:4px 0;padding-left:22px} a{color:var(--acc)}
+details{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;margin:8px 0;font-family:system-ui,sans-serif;font-size:15px}
+summary{cursor:pointer;font-weight:600}
+.mut{color:var(--mut)} .small{font-size:14px}
+</style></head><body><main>
+
+<h1>TrueFace3D: 2D → 3D face reconstruction, from zero to our results</h1>
+<p class="mut">A study guide for the five presentation notebooks in <code>prepared_for_demo/presentation/</code>. Every number is from our stored runs. Every face shown is subject 344, who is on FaceScape's publishable list. Plots marked <em>concept</em> are teaching drawings, not measurements.</p>
+
+<div class="box"><b>How to use this before your deadlines.</b> Up to 12:30, read Part A (foundations, §1–§9) with the papers beside you, and do the self-test at the end of each section. By 13:30–13:40, cover Parts B–E: dataset, the five models, damages, metrics and results. If you have time left, do Parts F–G (corrector and appearance), then the final self-test. Each section starts with the one idea to keep, then the details.</div>
+
+<nav class="toc"><b>Contents</b>
+<ol>
+<li><a href="#s0">The problem in one page</a></li>
+<li><a href="#s1">How a 3D mesh works (vertices, faces, normals, OBJ)</a></li>
+<li><a href="#s2">UV coordinates, texture maps, albedo vs texture vs shading</a></li>
+<li><a href="#s3">The camera: pinhole, intrinsics, extrinsics, weak perspective</a></li>
+<li><a href="#s4">Camera placement: why the 3 views and the distance matter</a></li>
+<li><a href="#s5">Landmarks</a></li>
+<li><a href="#s6">3D Morphable Models (Blanz &amp; Vetter, BFM)</a></li>
+<li><a href="#s7">FLAME, properly</a></li>
+<li><a href="#s8">Lighting and rendering: Lambert, spherical harmonics, analysis-by-synthesis</a></li>
+<li><a href="#s9">Displacement maps vs normal maps (wrinkles)</a></li>
+<li><a href="#s10">FaceScape and our FaceScape-C</a></li>
+<li><a href="#s11">The five models, step by step</a></li>
+<li><a href="#s12">The 14 damages</a></li>
+<li><a href="#s13">Geometry metrics: alignment, ICP, mm error, drift, regions</a></li>
+<li><a href="#s14">Benchmark results</a></li>
+<li><a href="#s15">The SMIRK code corrector</a></li>
+<li><a href="#s16">Appearance: albedo, DECA texture, TRUST, HRN de-retouching</a></li>
+<li><a href="#s17">Colour metrics: Lab, ΔE (CIEDE2000), ITA</a></li>
+<li><a href="#s18">Appearance results and wrinkles</a></li>
+<li><a href="#s19">Glossary, numbers to remember, final self-test</a></li>
+</ol></nav>
+
+<!-- ============================================================ -->
+<h2 id="s0">0 · The problem in one page</h2>
+<p><b>Input:</b> one ordinary photo of a face. <b>Output:</b> a 3D surface (a mesh) of that face, in millimetres, that we can rotate, measure, re-light and animate.</p>
+<p><b>Why it is hard.</b> A photo loses depth: every pixel is a ray, and the surface point could be anywhere along it. A big face far away and a small face close up give the same photo (the <i>scale–depth ambiguity</i>). A dark patch could be dark skin or a shadow (the <i>albedo–lighting ambiguity</i>). On its own, one image cannot pin down the 3D shape.</p>
+<p><b>The trick: a prior.</b> Faces are very similar to each other. If we learn the space of plausible faces from thousands of 3D scans, we only have to find the point in that space that best explains the photo. That space is a <b>parametric face model</b>, also called a 3D Morphable Model (3DMM). FLAME and BFM are two such models. A face becomes a few hundred numbers (<b>codes</b>) instead of thousands of free vertex positions.</p>
+<p><b>Modern pipeline</b>, used by all five of our models:</p>
+<pre>photo → detect face + crop → CNN encoder → codes (shape β, expression ψ, pose θ, camera, albedo, light)
+      → parametric model (FLAME or BFM) → mesh → [optional: render it, compare to the photo = training signal]</pre>
+<p><b>Our research question (TrueFace3D, Stage 1).</b> Real photos are damaged: blurred, tiny, noisy, compressed or badly lit. How much worse do the meshes get, where on the face, and can we undo part of it? We need photos <i>and the true 3D shape of the same face at the same moment</i>, so we use FaceScape. We damage the photo 42 ways, run five models and measure the mm error against the real scan. We then train a small corrector that repairs SMIRK's codes.</p>
+[[fig:p0_problem|Notebook 0: the problem. One photo goes in, a parametric model reads codes, and the mesh is compared with a real scan.]]
+
+<!-- ============================================================ -->
+<h2 id="s1">1 · How a 3D mesh works</h2>
+<div class="box"><b>Keep this:</b> a mesh is a list of 3D points (<b>vertices</b>) plus a list of triangles that say which 3 points connect (<b>faces</b>). If two meshes share the same faces list and vertex order (the same <b>topology</b>), vertex <i>k</i> means the same anatomical point on both. That is what makes comparing faces easy.</div>
+<h3>Vertices, faces, edges</h3>
+<ul>
+<li><b>Vertex</b>: a point \((x,y,z)\). Our ground-truth TU mesh has <b>26,317</b> vertices, in millimetres. FLAME has <b>5,023</b> (in metres in the code). BFM, as HRN uses it, has <b>35,709</b>.</li>
+<li><b>Face</b>: a triangle, stored as 3 vertex indices, e.g. <code>[812, 813, 1040]</code>. TU has <b>52,261</b> triangles and FLAME has <b>9,976</b>. Triangles because 3 points always lie in one plane, so rendering and maths stay simple.</li>
+<li><b>Winding order</b>: listing a triangle's vertices counter-clockwise when seen from outside defines its front side. The cross product \((v_1-v_0)\times(v_2-v_0)\) then points outward.</li>
+<li><b>Topology vs geometry</b>: topology is <i>who connects to whom</i>, the faces list. Geometry is <i>where the points are</i>. Every FLAME mesh shares one topology. Only the vertex positions differ.</li>
+</ul>
+<h3>Normals</h3>
+<p>A <b>face normal</b> is the unit vector perpendicular to a triangle: \(n = \frac{(v_1-v_0)\times(v_2-v_0)}{\lVert\cdot\rVert}\). A <b>vertex normal</b> is the (area-weighted) average of the normals of the triangles around that vertex. Normals matter for <b>lighting</b> (brightness depends on the angle between the normal and the light), for <b>displacement</b> (wrinkles push along the normal), and for <b>back-face culling</b> (triangles whose normal points away from the camera are invisible). In <code>present_tools.render</code> we draw only triangles with \(n_z&gt;0\), shaded by \(\max(0, n\cdot l)\).</p>
+[[fig:study/s01_mesh_anatomy|Real data: subject 344's ground-truth TU mesh. Left: rendered. Middle: zoom on the nose tip, with vertices as dots and triangle edges as lines. The triangles get smaller where there is more detail. Right: a vertical slice through the face midline, with vertex normals as arrows pointing out of the skin.]]
+<h3>The OBJ file format</h3>
+<p>OBJ is a plain-text file. Here are the real first lines of <code>/mnt/DataBunker/facescape_raw/tu/344/models_reg/1_neutral.obj</code>:</p>
+<pre>mtllib ./1_neutral.obj.mtl          ← material file (says which texture image to use)
+v 86.254969 76.600290 -29.822289    ← vertex 1 (x y z), here in mm
+v 82.342934 85.204270 -18.168606    ← vertex 2 … (26,317 lines of "v")
+vt 0.4123 0.6610                    ← texture coordinate (u v) in [0,1]
+vn 0.12 0.03 0.99                   ← normal (optional)
+f 1/1 6596/2 6597/3                 ← triangle: vertex/uv index for each corner (1-based!)</pre>
+<p><code>f a/b/c</code> means vertex <i>a</i>, texture coordinate <i>b</i>, normal <i>c</i>. Indices start at <b>1</b> in OBJ and at 0 in Python, which is a classic bug. The <code>.mtl</code> file says <code>map_Kd 1_neutral.jpg</code>: the diffuse colour comes from that 4K image.</p>
+<div class="box ok"><b>Practice (5 minutes):</b> open <code>/mnt/DataBunker/facescape_raw/tu/344/models_reg/1_neutral.obj</code> in MeshLab or Blender. Toggle wireframe, turn the texture on and off, and show the vertex normals (MeshLab: Render → Show Vertex Normals). FaceScape's own sample is the same format under <code>&lt;id&gt;/models_reg/1_neutral.obj</code>, e.g. 801.</div>
+<details><summary>Self-test §1</summary><ol><li>Why can we subtract two FLAME meshes vertex by vertex, but not a FLAME mesh and a TU mesh? <i>Same topology means vertex k is the same point. FLAME and TU have different topology (5,023 vs 26,317 vertices), so we need closest-point distances instead.</i></li><li>What breaks if the winding order is flipped? <i>Normals point inward, lighting inverts, and culling hides the wrong side.</i></li><li>The OBJ line <code>f 3/7 9/8 4/9</code>: which vertices in Python? <i>2, 8, 3.</i></li></ol></details>
+
+<!-- ============================================================ -->
+<h2 id="s2">2 · UV coordinates, texture maps, albedo vs texture vs shading</h2>
+<div class="box"><b>Keep this:</b> a <b>UV map</b> unwraps the 3D surface flat onto a square, like peeling an orange and pressing the skin onto a table. Each vertex gets a 2D coordinate \((u,v)\in[0,1]^2\). Any image laid on that square (colour, displacement, normals) then "wraps" onto the mesh. Fixed topology plus fixed UVs means pixel \((u,v)\) is the same point of the face for every person.</div>
+<ul>
+<li><b>Texture map</b>: an image in UV space. TU textures are 4096×4096. At render time, every pixel of a triangle gets its \((u,v)\) by <b>barycentric interpolation</b> of its 3 corners' UVs, and reads the colour there.</li>
+<li><b>Barycentric coordinates</b>: any point inside a triangle is \(p = w_0 v_0 + w_1 v_1 + w_2 v_2\) with \(w_i\ge0\) and \(\sum w_i=1\). The same weights interpolate UVs, colours and normals. We use them constantly, for example in appearance scoring (§17).</li>
+<li><b>Seams</b>: the unwrap must cut the surface somewhere. A vertex on a cut has two different UVs. That is why TU has 26,317 vertices but <b>26,404</b> UV coordinates, and why OBJ stores the <code>v</code> and <code>vt</code> indices separately.</li>
+</ul>
+[[fig:study/s02_uv_mapping|Real data: subject 344's TU texture (4096², studio-made from many cameras). Middle: every 25th triangle drawn at its UV position. Right: the mesh coloured by looking up each vertex's UV, which is texture mapping.]]
+<h3>Albedo vs texture vs shading (vital for appearance)</h3>
+<table><tr><th>Term</th><th>Meaning</th><th>In our project</th></tr>
+<tr><td><b>Albedo</b> (diffuse reflectance)</td><td>The skin's own colour: the fraction of light reflected per colour channel, with <i>no</i> lighting, shadows or shine. It is a material property.</td><td>DECA albedo (50 numbers → 512² UV map), TRUST albedo, HRN's de-retouched albedo</td></tr>
+<tr><td><b>Shading</b></td><td>How much light reaches each point, from normal × light direction, occlusion and shadows. A geometry and light property.</td><td>DECA's 27 SH light numbers × normals</td></tr>
+<tr><td><b>Texture</b> (photo texture)</td><td>What a camera actually saw, pasted into UV. ≈ albedo × shading (+ specular shine).</td><td>FaceScape TU texture (the colour "answer key", which <i>still contains studio shading</i>); DECA's texture (photo unwrapped through DECA's mesh)</td></tr></table>
+<p>The image-formation model used by DECA and many others is: \(\; I(p) = A(u,v)\odot S(n(p);\, \ell)\;\), meaning albedo times shading, per colour channel.</p>
+[[fig:p0_uv|Notebook 0: DECA's appearance codes in UV space. The 50 texture numbers decode into an albedo map in FLAME's UV layout.]]
+[[fig:p0_uv_light|Notebook 0: the 27 light numbers drawn as a lit sphere, and albedo × shading = DECA's rendered face. DECA's self-supervision compares this render with the photo.]]
+<details><summary>Self-test §2</summary><ol><li>Why does the TU texture make a poor <i>albedo</i> ground truth? <i>It is a photo texture: studio shading in creases and some shine are baked in. That is why de-lighting made our scores worse.</i></li><li>What do barycentric weights let us do with a scan vertex that lands inside a model's triangle? <i>Interpolate that triangle's UV (to read the model's albedo) and its projection (to read the photo pixel).</i></li></ol></details>
+
+<!-- ============================================================ -->
+<h2 id="s3">3 · The camera: from a 3D point to a pixel</h2>
+<div class="box"><b>Keep this:</b> \(\text{pixel} = K\,[R\,|\,t]\,X\). <b>Extrinsics</b> \((R,t)\) say where the camera is. <b>Intrinsics</b> \(K\) say how the lens and sensor map rays to pixels. Dividing by depth \(Z\) is what makes far things small.</div>
+<h3>Step by step (OpenCV convention, exactly what <code>camera.json</code> stores)</h3>
+<ol>
+<li><b>World → camera</b> (extrinsics): \(X_c = R\,X_w + t\). \(R\) is a 3×3 rotation, \(t\) a translation in mm. Camera axes: \(x\) right, \(y\) down, \(z\) forward.</li>
+<li><b>Perspective divide</b>: \(x' = X_c/Z_c,\; y' = Y_c/Z_c\).</li>
+<li><b>Camera → pixels</b> (intrinsics): \(u = f_x x' + c_x,\; v = f_y y' + c_y\), i.e. $$K=\begin{bmatrix} f_x & 0 & c_x\\ 0 & f_y & c_y\\ 0&0&1\end{bmatrix}.$$ \(f\) is the focal length <i>in pixels</i>, and \((c_x,c_y)\) is the principal point, where the optical axis hits the image.</li>
+</ol>
+<p>In homogeneous form, \(\lambda\,[u,v,1]^T = K[R|t][X,1]^T\) with the 3×4 <b>projection matrix</b> \(P = K[R|t]\).</p>
+<h4>Worked example with real numbers (subject 344, neutral, front camera)</h4>
+<pre>K: fx = fy = 4919.5 px,  cx = 318.1,  cy = 299.1        (768×768 crop)
+nose-tip vertex (TU id 1855, landmark 30):  X_w = ( 0.56, −5.47, 74.82) mm
+X_c = R·X_w + t                          = (31.75, 42.08, 1563.23) mm   → 1.56 m in front of the camera
+u = 4919.5 · 31.75/1563.23 + 318.1 = 418.0 px
+v = 4919.5 · 42.08/1563.23 + 299.1 = 431.5 px</pre>
+<p>The focal length is huge, 4,919 px for a 768 px image. That is a narrow field of view (≈9° across the crop), a telephoto view from 1.6 m. Remember this for §4.</p>
+[[fig:study/s04_pinhole|Concept + real numbers: the pinhole model (side view) and the projection chain with subject 344's calibrated camera.]]
+[[fig:study/s05_projection_landmarks|Real data, the proof that the calibration is right: projecting the ground-truth scan with K, R, t lands exactly on the face in the photo. Right: the 68 landmark vertices of the TU mesh, with the 7 we use to start alignment in red.]]
+<h3>Weak perspective (scaled orthographic), what DECA, EMOCA and SMIRK use</h3>
+<p>Drop the per-point divide and use one scale for the whole face: $$u = s\,(R X)_x + t_x,\qquad v = s\,(R X)_y + t_y .$$ The camera is just 3 numbers \((s, t_x, t_y)\) plus the head rotation. That is DECA's <code>cam</code> (3) and SMIRK's <code>cam</code> (3). It is valid when the face's depth range (~10 cm) is small compared with the distance. It cannot recover absolute size or distance: <b>a model's mesh has no trustworthy metric scale</b>, so our alignment allows a scale factor (§13). MICA is the exception, since it was trained on metric scans to output real-size heads.</p>
+[[fig:study/s06_perspective_vs_weak|Concept on the real scan: true perspective (red) vs the best weak-perspective fit (blue), with the face always 400 px wide. At selfie distance the face bends (bigger nose, ears hidden). At FaceScape's 1.6 m the difference is small.]]
+<details><summary>Self-test §3</summary><ol><li>Which parameters change if the camera moves but the lens stays the same? <i>R and t only.</i></li><li>Why can a weak-perspective model not tell a big face far away from a small face nearby? <i>Only the product (focal ÷ distance) × size reaches the image, as one scale s.</i></li><li>We crop a photo. What changes in K? <i>Only cx, cy, shifted by the crop offset. A resize also scales fx, fy, cx and cy.</i></li></ol></details>
+
+<!-- ============================================================ -->
+<h2 id="s4">4 · Camera placement: why it matters</h2>
+<div class="box"><b>Keep this:</b> the viewing angle decides <i>what is visible</i>, and the distance decides <i>how distorted the face looks</i>. Both change how hard reconstruction is. That is why FaceScape-C keeps 3 views and our tables split results by view.</div>
+<ul>
+<li><b>The rig.</b> FaceScape photographs each person with a dome of calibrated DSLRs, all firing at once. Our subject 344 has <b>57 cameras</b>. For each expression we keep the three closest to <b>front (camera 44)</b>, <b>left 45° (camera 30)</b> and <b>right 45° (camera 46)</b>.</li>
+<li><b>Visibility / self-occlusion.</b> At 45° the far cheek, the far side of the nose and parts of the eye are hidden. The model must <i>guess</i> them from the prior, so errors on the hidden side are prior errors, not image errors. Landmark detectors are also less reliable on profiles.</li>
+<li><b>Training bias.</b> Most training images (VGGFace2, VoxCeleb, etc.) are near-frontal, so frontal views are "in distribution".</li>
+<li><b>Distance and focal length.</b> Close cameras (phones at 30 cm) give strong perspective. The nose looks bigger and the ears shrink. A weak-perspective model then absorbs that distortion into the <i>shape</i> codes, giving wrong identity. FaceScape's long lens at 1.6 m is nearly orthographic, which is a friendly case for DECA/SMIRK's camera model. On real selfies, expect larger shape errors than our benchmark shows.</li>
+<li><b>Calibration lets us score in 3D.</b> Because we know K, R and t for every photo, the ground-truth scan projects exactly onto the photo (figure in §3). That is also what makes <code>photo_on_gt</code> (the best possible pasted colour) computable in appearance scoring.</li>
+</ul>
+[[fig:p0_rig|Notebook 0: FaceScape's camera rig for subject 344, seen from above and in front, with the three kept cameras highlighted.]]
+[[fig:p0_raw_views|Notebook 0: the photos of 344 from the rig cameras (one shot, many views).]]
+<table><tr><th>Clean error (mm) by view</th><th>front</th><th>left 45°</th><th>right 45°</th></tr>
+<tr><td>DECA</td><td>1.72</td><td>1.80</td><td>1.84</td></tr><tr><td>EMOCA v2</td><td>1.94</td><td>1.91</td><td>1.96</td></tr>
+<tr><td>MICA</td><td>1.40</td><td>1.34</td><td>1.34</td></tr><tr><td>HRN</td><td>1.42</td><td>1.41</td><td>1.28</td></tr><tr><td>SMIRK</td><td>1.34</td><td>1.40</td><td>1.39</td></tr></table>
+<p class="small">The view effect on clean photos is small (≤0.14 mm), because these are good studio photos and all models use a strong prior. MICA is view-insensitive by design, since its identity code comes from a face-recognition network trained to ignore pose.</p>
+
+<!-- ============================================================ -->
+<h2 id="s5">5 · Landmarks</h2>
+<div class="box"><b>Keep this:</b> landmarks are a fixed, named set of facial points (eye corners, nose tip, mouth corners, jaw line). In 2D they are <i>detected</i> in the photo. In 3D they are <i>fixed vertex ids</i> (or barycentric points) on the mesh. Matching the two drives cropping, training and alignment.</div>
+<ul>
+<li><b>68-point iBUG/300-W scheme</b>: 0–16 jaw line, 17–26 brows, 27–35 nose, 36–47 eyes, 48–67 mouth. The TU mesh stores these as 68 vertex ids (<code>topology.npz → landmarks68</code>). FLAME stores them as barycentric points on triangles (<code>landmark_embedding.npy</code>), so they move with the mesh.</li>
+<li><b>Detectors</b>: FAN (68 points) for DECA/EMOCA, 5 points + RetinaFace for MICA's ArcFace alignment, 68 points for HRN, and MediaPipe FaceMesh (478 points) for SMIRK.</li>
+<li><b>Uses</b>: (1) <i>crop</i> the face to the network's input (224×224, or 112×112 for ArcFace); (2) <i>training loss</i>: project the 3D landmarks with the predicted camera and penalise the distance to the detected 2D ones; (3) <i>evaluation</i>: our scorer starts aligning a predicted mesh to the scan from <b>7 landmarks</b>: 4 eye corners (36, 39, 42, 45), nose base (33), and 2 mouth corners (48, 54). These are stable points that every model's mesh defines.</li>
+<li><b>Jaw-line caveat</b>: 2D jaw points slide along the silhouette as the head turns, so they do not correspond to fixed 3D points. That is why we avoid them for alignment.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s6">6 · 3D Morphable Models (Blanz &amp; Vetter 1999, BFM)</h2>
+<div class="box"><b>Keep this:</b> $$\text{shape} = \bar S + \sum_i \alpha_i\, s_i \;(+\sum_j \beta_j\, e_j)\qquad \text{texture} = \bar T + \sum_k \gamma_k\, t_k .$$ Register many 3D scans to one topology, stack each scan's vertices into one long vector, and run PCA. The mean is \(\bar S\), and the principal components \(s_i\) are the "directions" in which faces differ. A face becomes a short coefficient vector.</div>
+<h3>How it is built</h3>
+<ol>
+<li><b>Dense correspondence</b>: deform one template onto every scan so vertex k is always the same point. This is the hard part, and it is exactly what FaceScape's "TU registration" does for its scans.</li>
+<li>Flatten each registered face to a vector \(\in\mathbb R^{3N}\) and subtract the mean.</li>
+<li><b>PCA</b>: the eigenvectors of the covariance are the components, and the eigenvalues \(\sigma_i^2\) say how much variation each explains. Components are ordered: the first ones carry big effects (overall size, face width), the later ones carry fine details.</li>
+<li>Usually the basis is scaled by \(\sigma_i\), so plausible faces have coefficients ≈ \(\mathcal N(0,1)\). The training regulariser \(\lVert\alpha\rVert^2\) keeps faces plausible.</li>
+</ol>
+<p><b>Why linear works:</b> faces vary smoothly, and a few hundred components explain most shape variation. <b>Limits:</b> it can only produce faces in the span of the training scans. Wrinkles, pores, unusual noses and other ethnic groups underrepresented in the data are hard. HRN's deformation map and DECA's displacement exist to escape this limit.</p>
+<h3>BFM (Basel Face Model), the model HRN uses</h3>
+<p>BFM 2009 has 200 scans. HRN uses the Deep3DFaceRecon convention: <code>BFM_model_front.mat</code> with <b>35,709 vertices</b> (face only, no back of the head), <b>80 identity</b> components, <b>64 expression</b> components (from FaceWarehouse), and <b>80 texture</b> components. A full HRN coefficient vector is 257 numbers: id 80 · exp 64 · tex 80 · rotation 3 · SH light 27 · translation 3.</p>
+[[fig:study/s07_3dmm_components|Real FLAME model: the mean face, then ±2σ along the first three identity components (top) and ±3 along the first three expression components (bottom). Any output mesh is the mean plus a weighted sum of patterns like these.]]
+<details><summary>Self-test §6</summary><ol><li>Why must scans be in correspondence before PCA? <i>PCA averages vector entries. Entry k must be the same anatomical point in every scan.</i></li><li>What does a large coefficient (e.g. β₁ = 6) usually signal? <i>An implausible face, far outside the training distribution. Regularisers prevent it.</i></li></ol></details>
+
+<!-- ============================================================ -->
+<h2 id="s7">7 · FLAME, properly</h2>
+<p class="mut">Li, Bolkart, Black, Li, Romero, <i>Learning a model of facial shape and expression from 4D scans</i>, SIGGRAPH Asia 2017. Our notes are in Papers/notes/02_FLAME.md. Four of our five models (DECA, EMOCA, MICA, SMIRK) output FLAME.</p>
+<div class="box"><b>Keep this:</b> FLAME = a 3DMM (identity + expression blendshapes) <b>plus a skeleton</b> (neck, jaw, two eyeballs) moved by <b>linear blend skinning</b>, plus <b>pose-corrective</b> blendshapes. $$M(\beta,\psi,\theta) = W\big(T_P(\beta,\psi,\theta),\; J(\beta),\; \theta,\; \mathcal W\big),\quad T_P = \bar T + B_S(\beta) + B_E(\psi) + B_P(\theta).$$</div>
+<h3>The parts, one by one</h3>
+<table><tr><th>Symbol</th><th>What</th><th>Size</th></tr>
+<tr><td>\(\bar T\)</td><td>template (mean head), rest pose</td><td>5,023 vertices × 3, 9,976 triangles</td></tr>
+<tr><td>\(B_S(\beta)=\sum \beta_i S_i\)</td><td>identity/shape blendshapes (PCA from ~3,800 CAESAR scans)</td><td>300 available. DECA uses 100, MICA and SMIRK use 300</td></tr>
+<tr><td>\(B_E(\psi)=\sum \psi_j E_j\)</td><td>expression blendshapes (PCA of expression offsets, from D3DFACS + 4D sequences)</td><td>100 available, 50 used by DECA/EMOCA/SMIRK</td></tr>
+<tr><td>\(\theta\)</td><td>pose: axis-angle rotation (3 numbers) for each joint: global/root, neck, jaw, left eye, right eye</td><td>5 × 3 = 15. DECA predicts 6: global 3 + jaw 3</td></tr>
+<tr><td>\(B_P(\theta)\)</td><td>pose correctives: offsets that depend linearly on the joint rotation matrices (\(R(\theta)-I\)), fixing LBS artefacts such as a collapsing chin when the jaw opens</td><td>learned from data</td></tr>
+<tr><td>\(J(\beta)\)</td><td>joint locations regressed from the shaped mesh, so a bigger head gets correspondingly placed joints</td><td>5 joints</td></tr>
+<tr><td>\(\mathcal W\)</td><td>skinning weights: how much each vertex follows each joint</td><td>5,023 × 5</td></tr></table>
+<h3>Linear blend skinning (LBS)</h3>
+<p>Each joint \(k\) gets a rigid transform \(G_k(\theta, J)\), composed along the chain root → neck → jaw/eyes. A vertex moves to the weighted average of where each joint would carry it: $$v_i' = \sum_k w_{ik}\, G_k(\theta,J)\, v_i,\qquad \sum_k w_{ik}=1.$$ Example: a lip vertex with weight 0.7 on the jaw and 0.3 on the head follows 70% of the jaw rotation. Rotations come from axis-angle via <b>Rodrigues' formula</b>: \(R = I + \sin\phi\,[k]_\times + (1-\cos\phi)[k]_\times^2\), where \(\phi=\lVert\theta\rVert\) and \(k=\theta/\phi\).</p>
+[[fig:study/s08_lbs_jaw|Real FLAME weights: how much each vertex follows the jaw joint and the neck joint, and the jaw opening from 0 to 17°. Opening the mouth in FLAME is a pose (θ_jaw), not an expression code.]]
+<h3>The decoding order, what notebook 0 shows step by step</h3>
+<ol><li>Start from \(\bar T\) (mean head).</li><li>Add identity \(B_S(\beta)\): now it is this person, neutral.</li><li>Add expression \(B_E(\psi)\): the smile, brow raise and so on.</li><li>Add pose correctives \(B_P(\theta)\), then apply LBS with jaw/neck/eye rotations.</li><li>Global rotation + camera place it in the image. (In the notebook the global rotation is left out of the "pose" step because it moved everything by ~44 mm, which says nothing about face shape.)</li></ol>
+[[fig:p0_flame_steps|Notebook 0: FLAME built step by step from DECA's actual codes for 344: mean → + shape → + expression → + jaw pose.]]
+[[fig:p0_deca_codes|Notebook 0: the real numbers DECA predicted for 344, grouped: shape 100, expression 50, pose 6, camera 3, texture 50, light 27.]]
+<h3>FLAME extras to know</h3>
+<ul><li><b>FLAME UV layout</b> (<code>head_template.obj</code>): DECA's albedo and displacement maps live in it.</li><li><b>Landmark embedding</b>: 68 landmarks as barycentric points on fixed triangles (plus dynamic jaw-line landmarks that depend on head yaw).</li><li><b>Versions</b>: FLAME 2017/2020 (<code>generic_model.pkl</code>, used by DECA), and FLAME 2023 (revised, with better eyelids and mouth). SMIRK adds 2 <b>eyelid blendshapes</b>.</li><li><b>What FLAME lacks</b>: hair, teeth, tongue interior, pores. The scalp is smooth.</li></ul>
+<details><summary>Self-test §7</summary><ol><li>Why is the jaw a joint and not just an expression blendshape? <i>Jaw opening is a rotation. Linear blendshapes cannot rotate, so large openings would shrink or shear.</i></li><li>Why must pose correctives not be counted as identity? <i>They depend on θ. They are not who the person is.</i></li><li>DECA predicts 6 pose numbers. Which joints? <i>Global (3) + jaw (3).</i></li></ol></details>
+
+<!-- ============================================================ -->
+<h2 id="s8">8 · Lighting and rendering: how the networks learn 3D from 2D</h2>
+<div class="box"><b>Keep this:</b> almost no photo comes with a 3D scan, so DECA-style models learn by <b>analysis-by-synthesis</b>. Predict codes, build the mesh, <i>render</i> it (albedo × shading, projected by the camera) with a <b>differentiable renderer</b>, and compare the render with the photo. Gradients flow back to the encoder.</div>
+<h3>Lambertian shading and spherical harmonics</h3>
+<p>Matte skin reflects light equally in all directions (Lambertian): brightness = albedo × \(\max(0, n\cdot l)\). Real light comes from everywhere, though. <b>Spherical harmonics (SH)</b> are a smooth basis for functions on a sphere. Ramamoorthi &amp; Hanrahan showed that for Lambertian surfaces the first 9 SH functions (bands 0–2) capture >98% of any distant lighting. So shading is $$S(n) = \sum_{k=1}^{9} \ell_k\, H_k(n),\qquad H = \{1,\; x,\; y,\; z,\; xy,\; xz,\; yz,\; x^2-y^2,\; 3z^2-1\}\cdot c_k$$ with \(n=(x,y,z)\) the normal. With 9 coefficients per colour channel that makes <b>27 light numbers</b> (DECA's and HRN's <code>light</code>).</p>
+[[fig:study/s09_sh_basis|Concept: the 9 SH basis functions on a sphere (red +, blue −). Band 0 is ambient, band 1 is directional light (x, y, z), band 2 adds the soft shape of the light.]]
+<h3>The training losses (DECA as the reference recipe)</h3>
+<ul>
+<li><b>Landmark loss</b>: projected 3D landmarks vs detected 2D landmarks.</li>
+<li><b>Photometric loss</b>: pixel difference between render and photo, inside a skin mask.</li>
+<li><b>Identity loss</b>: a face-recognition network should see the same person in the render and in the photo.</li>
+<li><b>Eye-closure loss</b>, <b>shape consistency</b> (two photos of one person → swapped shape codes must still explain both), and <b>regularisers</b> on β, ψ and albedo.</li>
+<li>SMIRK replaces the classic renderer with a <b>neural renderer</b>: a network that must redraw the photo from the rendered mesh plus sparse photo pixels. Wrong expressions make that redraw fail, which is a sharper signal for expression.</li>
+</ul>
+<p class="small">Why this matters for damage: a model trained this way learned to explain <i>clean</i> pixels. Blur and noise change the pixels, and the encoder's codes drift. That drift is what we measure (§13) and correct (§15).</p>
+
+<!-- ============================================================ -->
+<h2 id="s9">9 · Displacement maps and normal maps (wrinkles)</h2>
+<div class="box"><b>Keep this:</b> a <b>displacement map</b> really moves the surface: \(p' = p + d(u,v)\,n(p)\). A <b>normal map</b> only tilts the normal used for lighting, so the geometry stays smooth and only the shading looks wrinkled.</div>
+[[fig:study/s03_displacement_vs_normal|Top, real data: FaceScape's 4096² TU displacement map for 344 (16-bit, ~32768 means zero offset). Bottom, concept: displacement changes the geometry, a normal map changes only the shading.]]
+<ul>
+<li><b>DECA detail</b>: a second encoder predicts a 128-number <b>detail code</b>. A decoder takes detail code + expression + jaw pose and outputs a <b>256×256 UV displacement map</b> on FLAME. Because expression and jaw are inputs, the wrinkles can change with expression (that is the "animatable details" in its title). It is applied for rendering. Our geometry scores use the coarse FLAME mesh.</li>
+<li><b>EMOCA</b> uses DECA's detail branch. <b>HRN</b>: a 64×64 deformation map (mid frequency, corrects shape that BFM cannot express) plus a 256×256 displacement map (high frequency).</li>
+<li><b>FaceScape TU</b>: the TU mesh is mid resolution. Pores and wrinkles are in the dpmap. Our finding: the TU dpmap, read naively, did <b>not</b> correlate with the raw multi-view scans (r≈0), so wrinkle ground truth = raw scan offset from the TU surface (§18).</li>
+<li><b>Normal maps</b> can be derived from displacement (take the gradient), but not the reverse without integration. A normal map has zero effect on any mm metric.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s10">10 · FaceScape and our FaceScape-C</h2>
+<p class="mut">Yang et al., <i>FaceScape: a Large-scale High Quality 3D Face Dataset and Detailed Riggable 3D Face Prediction</i>, CVPR 2020 (extended in TPAMI 2023).</p>
+<h3>What FaceScape is</h3>
+<ul><li>Studio capture: each person sits in a dome of ~60 synchronised, calibrated DSLRs and performs <b>20 scripted expressions</b> (neutral, smile, mouth stretch, … brow raiser, brow lower).</li>
+<li>From each shot: <b>multi-view stereo</b> gives a high-detail raw scan. That scan is registered to a common mesh: the <b>TU model</b> ("topologically uniform").</li></ul>
+<table><tr><th>Release part</th><th>Contents</th><th>Size</th><th>Used?</th></tr>
+<tr><td>Info</td><td>gender, age of 847 people; publishable list</td><td>16 KB</td><td>yes</td></tr>
+<tr><td>Multi-view data</td><td>359 people × 20 expr × ≈60 photos + camera parameters</td><td>689 GB</td><td><b>yes, our input photos</b></td></tr>
+<tr><td>TU models</td><td>847 people × 20 expr: registered mesh (26,317 verts), 4K texture, 4K displacement map</td><td>120 GB</td><td><b>yes, our ground truth</b></td></tr>
+<tr><td>Bilinear parametric model</td><td>FaceScape's own 3DMM</td><td>15 GB</td><td>no</td></tr></table>
+<h3>The TU model, in detail</h3>
+<ul><li><b>Mesh</b>: 26,317 vertices in mm, 52,261 triangles, the same order for every person and expression, so vertex k is the same anatomical point everywhere.</li>
+<li><b>Texture</b>: 4096² UV image, the skin as photographed under the studio lights (shading included).</li>
+<li><b>Displacement map (dpmap)</b>: 4096² 16-bit UV image, the fine detail the mid-resolution mesh cannot hold.</li>
+<li><b>Face mask</b> <code>facial_mask_v10.png</code>: the UV region we score (≈11,783 vertices: no ears, neck or scalp).</li></ul>
+<h3>FaceScape-C (our build: <code>python -m src.facescape.build</code>)</h3>
+<table><tr><td>people</td><td><b>39</b> ids, 321–359. 32 train (corrector), <b>6 test</b>: 325, 339, 340, 344, 350, 352. 1 excluded (323)</td></tr>
+<tr><td>clean photos</td><td>2,280 = 38 × 20 expressions × 3 views</td></tr>
+<tr><td>damaged photos</td><td>10,800 (test: all 42 damages; train: 3 random per photo)</td></tr>
+<tr><td>size</td><td>6.5–6.9 GB (vs 689 GB raw)</td></tr>
+<tr><td>benchmark set</td><td>6 people × <b>4 expressions</b> (1 neutral, 2 smile, 3 mouth stretch, 19 brow raiser) × 3 views = <b>72 photos</b> × 43 versions = 3,096 per model</td></tr></table>
+<p><b>Why this range?</b> It contains two publishable people (340, 344), it fits disk and Kaggle limits, and 38 people allow a split <i>by person</i>. <b>Why these 4 expressions?</b> Neutral is the standard (NoW), smile is the most common, mouth stretch is a large jaw motion, and brow raiser produces forehead wrinkles.</p>
+<p><b>Build steps:</b> pick the 3 cameras nearest 0° and ±45° → crop to 768×768 around the face (face ≈ 480 px) and store K, R, t (mm) so the scan projects onto the photo → copy the TU scan (mm) + shared topology (faces, UVs, 68 landmarks) → make damaged copies with fixed seeds, recorded in <code>manifest_degraded.csv</code>.</p>
+<pre>facescape_c_full/
+├── subjects.csv · manifest_clean.csv · manifest_degraded.csv · topology.npz · facial_mask_v10.png
+└── subjects/344/
+    ├── 1_neutral/ … 20_brow_lower/      20 expressions
+    │   └── front/ left45/ right45/      clean.png · camera.json (K,R,t) · degraded/C01_s1.png … R4_s3.png
+    └── gt/1_neutral.npz (26,317×3 mm) · 1_neutral_texture.jpg (4K)</pre>
+[[fig:p0_expressions|Notebook 0: all 20 expressions of 344 (front camera). The 4 benchmark expressions are framed.]]
+[[fig:p0_test_grid|Notebook 0: the 12 benchmark photos per person: 4 expressions × 3 views.]]
+[[fig:p0_scan|Notebook 0: the ground truth, a TU scan in its fixed layout, and the face region that is scored.]]
+
+<!-- ============================================================ -->
+<h2 id="s11">11 · The five models, step by step</h2>
+<p>Same input for all: 344, neutral, front, clean. Clean errors on this one photo: MICA 1.12, SMIRK 1.12, HRN 1.56, DECA 1.75, EMOCA 1.95 mm. Over all 72 test photos: MICA 1.36, HRN 1.37, SMIRK 1.38, DECA 1.79, EMOCA 1.94 mm.</p>
+<table><tr><th>Year</th><th>Model</th><th>Face model</th><th>Encoder</th><th>Predicts</th><th>Trained with 3D?</th></tr>
+<tr><td>2021</td><td>DECA</td><td>FLAME</td><td>ResNet-50 (+ detail encoder)</td><td>shape 100, exp 50, pose 6, cam 3, tex 50, light 27 (236) + 128 detail</td><td>no (self-supervised)</td></tr>
+<tr><td>2022</td><td>EMOCA v2</td><td>FLAME</td><td>DECA's + a 2nd ResNet-50 for expression</td><td>DECA's shape/pose/cam + its own expression 50</td><td>no</td></tr>
+<tr><td>2022</td><td>MICA</td><td>FLAME</td><td>ArcFace (face recognition) + mapping MLP</td><td>shape 300 only (neutral)</td><td><b>yes</b> (metric scans)</td></tr>
+<tr><td>2023</td><td>HRN</td><td>BFM</td><td>ResNet-50 + two U-Nets</td><td>257 BFM coefficients + 64² deformation + 256² displacement</td><td>partly</td></tr>
+<tr><td>2024</td><td>SMIRK</td><td>FLAME</td><td>3 × MobileNet-v3</td><td>shape 300, exp 50, jaw 3, eyelid 2, pose 3, cam 3 (361)</td><td>no (neural renderer)</td></tr></table>
+
+<h3>DECA (2021): everything at once</h3>
+<p>Detect the face (FAN) → crop to 224×224 → <b>one ResNet-50</b> → 236 codes → FLAME → mesh. A separate detail encoder gives a 128-dim code that, with expression and jaw, decodes to a UV displacement map. It is trained on ~2M in-the-wild images with the losses in §8. Its strength is that it is complete: shape, expression, albedo, light and wrinkles together. Its weakness is shape accuracy, because one encoder handles everything and the photometric loss can be satisfied by wrong geometry plus compensating light and albedo.</p>
+[[fig:p1_deca_pipeline|DECA pipeline (notebook 1).]]
+[[fig:p1_deca_codes|DECA's codes for 344.]]
+[[fig:p1_deca_steps|DECA's mesh built step by step from its codes.]]
+[[fig:p1_deca_final|DECA's final mesh, coloured by distance to the real scan (mm).]]
+
+<h3>EMOCA v2 (2022): a dedicated expression encoder</h3>
+<p>EMOCA keeps DECA's encoder for identity, pose, camera and light, and adds a <b>second ResNet-50 that predicts only the 50 expression numbers</b>. Its key loss is <b>emotion consistency</b>: an emotion-recognition network must read the same emotion from the render as from the photo. In notebook 1 we checked that EMOCA's shape and pose codes are <i>identical</i> to DECA's, so the difference is expression only. The result is stronger, more faithful expressions, but slightly worse mm accuracy (1.94 vs 1.79 mm), because exaggerated expression costs shape fidelity. It is also the most robust model to damage (+0.022 mm).</p>
+[[fig:p1_emoca_pipeline|EMOCA pipeline.]]
+[[fig:p1_emoca_codes|EMOCA's codes: identity and pose shared with DECA, new expression.]]
+[[fig:p1_emoca_final|EMOCA's final mesh vs the scan.]]
+
+<h3>MICA (2022): identity only, metric</h3>
+<p>MICA answers only "who is this?". Detect 5 keypoints → align to 112×112 → <b>ArcFace</b> (a ResNet-100 face-recognition network, pretrained on millions of identities) → a 512-number unit-length identity embedding that by construction ignores light, pose and expression → a small <b>mapping MLP</b> → 300 FLAME shape numbers. It is trained <b>with real 3D scans</b> from several datasets unified in FLAME topology, so the output is metrically sized. The output face is always neutral, with no expression and no pose. That makes it the most accurate model on our benchmark (1.36 mm) and very stable, but on mouth-stretch photos it cannot open the mouth.</p>
+<div class="box warn"><b>Audit point (pretrained exposure):</b> check MICA's training-dataset table in the paper for any overlap with FaceScape or with our test people. A model that saw the test scans in training would have an unfair advantage. The project's AGENTS.md lists this as a required audit.</div>
+[[fig:p1_mica_pipeline|MICA pipeline.]]
+[[fig:p1_mica_codes|MICA's 300 shape numbers for 344.]]
+[[fig:p1_mica_final|MICA's final mesh vs the scan.]]
+
+<h3>HRN (2023): coarse → mid → fine on BFM</h3>
+<p>68 landmarks → align to 224 → ResNet-50 → <b>257 BFM coefficients</b> (id 80, exp 64, tex 80, rot 3, light 27, trans 3) → coarse BFM face. Then a U-Net predicts a <b>64×64 deformation map</b> in UV (mid-frequency shape that the statistical model cannot express), and another U-Net predicts a <b>256×256 displacement map</b> (wrinkles). HRN also has a <b>de-retouching module</b> for appearance (§16). It needs a CUDA rasteriser, so it ran on Kaggle. Its clean accuracy is close to MICA's, but it is the second least robust model (+0.084 mm), because its fine layers follow the pixels, including the damaged ones.</p>
+[[fig:p1_hrn_pipeline|HRN pipeline.]]
+[[fig:p1_hrn_codes|HRN's 257 coefficients, split into groups.]]
+[[fig:p1_hrn_steps|HRN coarse → mid → fine.]]
+[[fig:p1_hrn_final|HRN's final mesh vs the scan.]]
+
+<h3>SMIRK (2024): three small encoders + a neural renderer</h3>
+<p>MediaPipe (478 landmarks) → crop to 224 → three MobileNet-v3 encoders: <b>pose + camera</b>, <b>shape (300)</b>, and <b>expression (50) + jaw (3) + eyelids (2)</b> → FLAME. In training, a neural renderer must reconstruct the photo from the rendered mesh plus a few sampled pixels, and an augmentation cycle (re-render with altered expressions, re-encode, check) makes expressions faithful. It is the newest and fastest model, with clean accuracy near MICA's (1.38 mm), but the <b>least robust</b> (+0.096 mm), and it finds no face on 10.3% of damaged images. That is why it is the model we correct.</p>
+[[fig:p1_smirk_pipeline|SMIRK pipeline.]]
+[[fig:p1_smirk_codes|SMIRK's codes for 344.]]
+[[fig:p1_smirk_final|SMIRK's final mesh vs the scan.]]
+[[fig:p1_all_models|All five on the same photo, aligned to the scan the same way, coloured by error (mm).]]
+
+<!-- ============================================================ -->
+<h2 id="s12">12 · The 14 damages × 3 severities</h2>
+<p>Only the photo changes. The person, the camera and the true scan stay the same. So any change in the mesh is caused by the damage. Each damage uses a fixed random seed per photo, stored in the manifest, so it can be reproduced exactly.</p>
+<table><tr><th>ID</th><th>Damage</th><th>Physical model / what is lost</th></tr>
+<tr><td>C01</td><td>tiny face (far away)</td><td>shrink until the face is 64/32/16 px wide, scale back up. Loses all fine detail.</td></tr>
+<tr><td>C02</td><td>defocus</td><td>pillbox (disk) blur.</td></tr>
+<tr><td>C03</td><td>motion blur</td><td>line blur at a random angle.</td></tr>
+<tr><td>C04</td><td>sensor noise (high ISO)</td><td>shot (Poisson) + read (Gaussian) + colour noise.</td></tr>
+<tr><td>C05</td><td>low light</td><td>under-expose, add noise, brighten back, JPEG. One of the harshest.</td></tr>
+<tr><td>C06</td><td>harsh flash</td><td>gain, clipped highlights, bloom, lost contrast.</td></tr>
+<tr><td>C07</td><td>JPEG</td><td>quality 30/15/5: 8×8 blocks, chroma smearing.</td></tr>
+<tr><td>C08</td><td>messaging re-share</td><td>downscale + JPEG twice.</td></tr>
+<tr><td>C09</td><td>cheap webcam</td><td>low resolution, colour fringes, vignetting, noise, over-sharpening, JPEG.</td></tr>
+<tr><td>C10</td><td>beauty filter</td><td>edge-preserving skin smoothing, brightening, warm tint.</td></tr>
+<tr><td>R1</td><td>restoration "classical" (GFPGAN/CodeFormer training)</td><td>blur → big downsample → noise → JPEG. <b>Harshest overall.</b></td></tr>
+<tr><td>R2</td><td>Real-ESRGAN second order</td><td>two random rounds of blur, resize, noise, JPEG (1/4 size).</td></tr>
+<tr><td>R3</td><td>haze</td><td>atmospheric scattering: \(I = J\,t + A(1-t)\), the face fades into a bright veil.</td></tr>
+<tr><td>R4</td><td>hard shadow</td><td>a hard-edged cast shadow across part of the face.</td></tr></table>
+[[fig:p2_all_s3|All 14 damages at severity 3 on 344 (notebook 2).]]
+[[fig:p2_R1|R1 at the 3 severities, with an eye zoom.]]
+[[fig:p2_C05|C05 low light at the 3 severities.]]
+
+<!-- ============================================================ -->
+<h2 id="s13">13 · Geometry metrics, properly</h2>
+<div class="box"><b>Keep this:</b> score = mean distance (mm) from each of the ~11,783 face points of the real scan to the model's surface, <i>after</i> placing the model on the scan with rotation, translation and one scale only. The shape itself is never bent to fit. Then <b>damage-induced increase</b> = error(damaged) − error(same photo clean, same model).</div>
+<h3>Why alignment is needed, and why only similarity</h3>
+<p>Each model outputs a mesh in its own coordinate frame and with its own (untrustworthy) scale, because weak perspective has no metric scale (§3). So before measuring we must place it on the scan. We allow a <b>similarity transform</b> (7 numbers: 3 rotation, 3 translation, 1 scale), so that pose and size are forgiven but <b>shape errors are not</b>. Allowing non-rigid deformation would hide exactly the errors we want to measure.</p>
+<h3>The scoring pipeline (<code>src/facescape/score.py</code>)</h3>
+<ol>
+<li><b>Face region</b>: crop the scan to the face mask (11,783 points: no ears, neck or scalp, which models do not try to get right).</li>
+<li><b>Landmark alignment</b>: the 7 landmarks (4 eye corners, nose base, 2 mouth corners) on the scan and on the model mesh → closed-form similarity (Umeyama/Procrustes: SVD of the cross-covariance).</li>
+<li><b>ICP</b> (Iterative Closest Point): repeat {for each scan point, find the closest model point → re-solve the best similarity} until it converges.</li>
+<li><b>Distance</b>: for each scan point, the distance to the closest point on the model <i>surface</i> (not just the nearest vertex). Report the <b>mean</b>, the <b>median</b> and the <b>90th percentile</b>.</li>
+<li>CPU, single-threaded (<code>OMP_NUM_THREADS=1</code>), so the results are bit-for-bit repeatable.</li>
+</ol>
+[[fig:study/s10_alignment_icp|Concept: landmark alignment → ICP → distance distribution. The mean is sensitive to a localised wrong bump, the median is robust to it, and p90 describes the worst 10%.]]
+[[fig:p3_metric|Real example (DECA, 344 neutral clean). Left: scan points coloured by distance to DECA's aligned surface. Middle: the 7 landmarks. Right: the distribution of the 11,783 distances.]]
+<h3>The derived quantities</h3>
+<ul>
+<li><b>Clean accuracy</b>: the mean error on clean photos.</li>
+<li><b>Damage-induced increase</b> = damaged − clean, for the same photo and model. It removes "this photo is hard anyway" and isolates the damage.</li>
+<li><b>Paired set</b>: comparisons use only photos that <i>every</i> model reconstructed (2,673 damaged photos per model). Failures are <b>counted, not hidden</b> (SMIRK: no face on 10.3%).</li>
+<li><b>Drift</b>: the per-vertex distance from the damaged mesh to the <i>same model's</i> clean mesh (both aligned). It shows how much the damage moved the mesh, whether or not that made it worse. "Moving ≠ getting worse": a mesh can move while its scan error barely changes.</li>
+<li><b>Regions (REALY)</b>: Chai et al., ECCV 2022, score forehead, nose, mouth and cheeks separately, because one number can hide where a model fails. We add eyes. Our regions are drawn once on the TU layout, so they cover the same anatomy for everyone. Difference from REALY: REALY re-aligns per region, while we align the whole face once and then split the errors.</li>
+<li>Related: the <b>NoW benchmark</b> (Sanyal et al. 2019) scores neutral faces with scan-to-mesh distance after landmark-based rigid alignment. Our protocol is the same idea, extended to expressions, views and damage.</li>
+</ul>
+[[fig:p3_regions|The 5 regions (REALY + eyes) laid over subject 344's photo and scan.]]
+<details><summary>Self-test §13</summary><ol><li>Why not allow non-rigid ICP? <i>It would bend the prediction onto the scan and erase the shape error.</i></li><li>Why report the increase instead of the raw damaged error? <i>Photos differ in difficulty. The increase isolates the damage effect.</i></li><li>Mean 1.40 and median 1.10: what does that tell you? <i>A right-skewed distribution: a few regions with large errors (e.g. mouth or forehead).</i></li></ol></details>
+
+<!-- ============================================================ -->
+<h2 id="s14">14 · Benchmark results</h2>
+<p>5 models × 3,096 images ≈ 15,500 reconstructions, with 14,508 successful posed scores.</p>
+<table><tr><th>Model</th><th>Clean error</th><th>Avg. increase under damage</th><th>Increase as % of clean</th></tr>
+<tr><td>DECA</td><td>1.785 mm</td><td>+0.040</td><td>2.2%</td></tr><tr><td>EMOCA v2</td><td>1.937</td><td>+0.022 (most robust)</td><td>1.1%</td></tr>
+<tr><td>MICA</td><td><b>1.360</b> (best)</td><td>+0.033</td><td>2.4%</td></tr><tr><td>HRN</td><td>1.372</td><td>+0.084</td><td>6.1%</td></tr>
+<tr><td>SMIRK</td><td>1.377</td><td>+0.096 (least robust)</td><td>7.0%</td></tr></table>
+<ul><li><b>Harshest damages</b> (averaged over models): R1 (+0.139 mm), C05 low light (+0.113), C08 messaging (+0.110), R2 (+0.099). <b>Mildest</b>: C04 sensor noise, R3 haze, C10 beauty filter.</li>
+<li>By region, the increase is largest on the <b>forehead and cheeks</b>, the smooth areas with little texture where the prior takes over once the detail is gone.</li>
+<li>The pattern: models that follow pixels more closely (SMIRK, HRN) are more accurate when the pixels are good and drift more when they are bad. MICA and EMOCA lean on the prior or a recognition embedding, and are stable but less precise.</li></ul>
+[[fig:p3_clean|Result 1: clean accuracy per model.]]
+[[fig:p3_damage_heatmap|Result 2: damage-induced increase, model × damage.]]
+[[fig:p3_severity|Increase grows with severity.]]
+[[fig:p3_regions_bar|Result 3: where on the face the damage lands.]]
+[[fig:p3_drift_R1|Result 4: R1 drift maps for 344. Colour = how far each point moved from the same model's clean mesh (blue = unchanged, red ≥ 3 mm). The number is the scan error (and its change).]]
+[[fig:p3_drift_C01|C01 (tiny face) drift maps.]]
+
+<!-- ============================================================ -->
+<h2 id="s15">15 · The SMIRK code corrector</h2>
+<div class="box"><b>Keep this:</b> a small MLP reads SMIRK's (damaged) codes plus 6 blind photo-quality measures and predicts a <i>correction added to the codes</i>, trained so the decoded FLAME mesh matches what SMIRK gives on the clean photo. It never sees pixels or scans. It removes ~70% of the damage-induced error and leaves clean photos unchanged.</div>
+<table><tr><td>Input</td><td>353 codes (300 shape + 50 expression + 3 jaw) + 6 quality measures (sharpness, brightness, contrast, noise, clipped white, clipped black) = 359</td></tr>
+<tr><td>Network</td><td>MLP 359 → 256 → 256 → 353, output <b>added</b> to the input codes (a residual). Last layer initialised to zero, so an untrained net makes no change.</td></tr>
+<tr><td>Target</td><td>SMIRK's codes on the <b>clean</b> photo of the same face</td></tr>
+<tr><td>Loss</td><td>mm distance between the two decoded FLAME meshes, face regions weight 1, rest of the head 0.1 (a code-space MSE would treat all 353 numbers as equally important, which they are not)</td></tr>
+<tr><td>Data</td><td>32 training people (clean + 3 random damages per photo), split by person 28/4 for validation. Test = the 6 benchmark people, never seen.</td></tr></table>
+<p><b>Results</b> (2,778 photos where SMIRK found a face): clean 1.3772 → 1.3769 mm (unchanged). Damaged 1.4747 → 1.4023 mm (−4.9%). <b>Damage-induced increase +0.103 → +0.030 mm (−70%)</b>. 54% of damaged photos improve. Biggest gains per damage: R1 −16.9%, C08 −12.4%, C05 −11.2%, R2 −10.7%, C01 −9.6%. Corrected SMIRK under damage ≈ MICA's accuracy. (DECA got the same corrector: −22% of its damage error.)</p>
+<p><b>Limit:</b> the target is SMIRK's own clean output, so at best it restores "SMIRK on the clean photo", never closer to the true face. Training against the scans is the next step.</p>
+[[fig:p4_pipeline|The corrector pipeline.]]
+[[fig:p4_overall|Original vs corrected SMIRK over all test photos.]]
+[[fig:p4_by_damage|Increase per damage before (light) and after (dark).]]
+[[fig:p4_case_R1_s2_344_03_left45|Case: R1 severity 2, 344 mouth stretch, left 45°: 3.65 → 2.17 mm (clean 1.25).]]
+[[fig:p4_codes|What the corrector does to the codes: damaged codes pulled back towards the clean ones.]]
+
+<!-- ============================================================ -->
+<h2 id="s16">16 · Appearance: albedo, DECA texture, TRUST, HRN de-retouching</h2>
+<div class="box"><b>Keep this:</b> appearance means giving the 3D face its true skin colour (and, in Stage 3, its wrinkles). There are two families. <b>Statistical albedo</b> (few numbers, light-free, stable, but generic). <b>Photo-based texture</b> (paste the photo's pixels onto the mesh: personal and detailed, but it carries lighting, noise and damage).</div>
+<h3>The colour sources we compared</h3>
+<table><tr><th>Source</th><th>How it is made</th><th>Character</th></tr>
+<tr><td><b>DECA albedo</b></td><td>50 texture numbers → <code>albedo = mean + PC @ tex</code> in FLAME UV (512²). The model is the BFM albedo converted to FLAME (<code>FLAME_albedo_from_BFM.npz</code>, stored <b>BGR</b>, so it must be flipped).</td><td>very stable (moves ~1 ΔE under damage), plausible but biased (too yellow for 344)</td></tr>
+<tr><td><b>DECA texture</b></td><td>the photo unwrapped into UV through DECA's mesh and camera</td><td>worse than the photo itself: geometry error becomes colour error (pixels land on the wrong part of the face)</td></tr>
+<tr><td><b>TRUST</b> albedo</td><td>Feng et al. 2022, <i>Towards Racially Unbiased Skin Tone Estimation</i>. It uses the scene context (the whole image) to separate skin tone from light. "BalanceAlb" albedo model.</td><td>best overall skin tone. We use it to fill points the photo cannot see.</td></tr>
+<tr><td><b>Photo on SMIRK</b> (<code>photo</code>)</td><td>each scan point → SMIRK surface → SMIRK camera → photo pixel</td><td>personal, but follows the damage</td></tr>
+<tr><td><b>Photo on true scan</b> (<code>photo_on_gt</code>)</td><td>the true scan + true calibrated camera → pixel. No model involved.</td><td>the best any pasted texture can do (reference)</td></tr>
+<tr><td><b>Ours</b> (<code>+final</code>)</td><td>pasted photo, <b>noise gate</b> (smooth over the mesh when noisy, blend towards the albedo when very noisy; noise is measured on the photo only), <b>de-haze</b> (restore chroma), albedo for hidden points</td><td>training-free, best on damaged photos</td></tr></table>
+<h3>De-lighting and "de-retouching"</h3>
+<ul><li><b>De-lighting</b>: divide out an estimated shading (e.g. an SH fit) to get albedo from a photo. It <b>made our scores worse</b> (clean 5.4 → 8.1–9.9 ΔE on the tuning person), because the answer key (TU texture) keeps the studio shading.</li>
+<li><b>HRN's de-retouching module</b>: a 3DMM albedo is overly smooth, like a retouched or beautified photo. If you fit geometry to a photo with such a smooth albedo, real skin colour details (spots, freckles, eyebrows) get wrongly explained as geometry and leak into the displacement map. HRN predicts a detailed ("de-retouched") albedo in UV so colour detail stays in colour and geometry detail stays in geometry. This is <i>decoupling</i> appearance from geometry.</li></ul>
+<h3>How a colour is scored per vertex (notebook 06)</h3>
+<ol><li>True colour per scan face vertex = TU texture at that vertex's UV.</li><li>Align the model mesh to the scan (the geometry step, reused).</li><li>For each scan vertex: closest point on the model surface → triangle + <b>barycentric weights</b> → the model's UV (to read its albedo) and its camera projection (to read the photo). Vertices more than 5 mm from the surface are dropped.</li><li>Convert to Lab → <b>CIEDE2000</b> per vertex → average. We also report ΔE after one brightness gain and the ITA error.</li></ol>
+[[fig:study/app_06_01|Notebook 06. The photo, the TU texture (4K, the answer key) and the true colour painted on 11,783 scan face vertices.]]
+[[fig:study/app_06_02|DECA's 224 px crop, its 50 albedo numbers, the albedo model mean, and the decoded albedo for this photo (FLAME UV).]]
+[[fig:study/app_06_03|Scan vertices → DECA surface (98.7% within 5 mm) → where they land in DECA's UV map.]]
+[[fig:study/app_06_04|Three colours at every scan vertex: truth, photo on scan, DECA albedo, DECA texture.]]
+[[fig:study/app_06_05|Per-vertex ΔE (CIEDE2000) raw (top) and after one brightness gain (bottom). Photo on scan 3.4, DECA albedo 9.4 → 7.9 after gain, DECA texture 11.4.]]
+
+<!-- ============================================================ -->
+<h2 id="s17">17 · Colour metrics: Lab, ΔE (CIEDE2000), ITA</h2>
+<div class="box"><b>Keep this:</b> ΔE is the "how different do these two colours look to a human" number. ≈1 is just noticeable, 2–10 is a clearly different shade, >10 is a different colour. It is computed in CIELAB, a colour space designed so that equal distances look roughly equally different.</div>
+<h3>CIELAB</h3>
+<p>RGB is how screens mix light, not how we perceive it. CIELAB has <b>L*</b> (lightness, 0 black → 100 white), <b>a*</b> (green − ↔ red +) and <b>b*</b> (blue − ↔ yellow +). Conversion: sRGB → linear RGB (undo gamma) → XYZ (3×3 matrix) → Lab (a cube-root compression relative to a white point, D65).</p>
+<h3>From ΔE76 to CIEDE2000</h3>
+<p><b>ΔE76</b> = plain Euclidean distance in Lab: \(\sqrt{\Delta L^2+\Delta a^2+\Delta b^2}\). It is simple but inaccurate. People are less sensitive to differences in saturated colours and in lightness, and hue matters more in blues. <b>CIEDE2000</b> fixes this by converting to lightness, chroma and hue and weighting each term:</p>
+$$\Delta E_{00}=\sqrt{\Big(\tfrac{\Delta L'}{k_L S_L}\Big)^2+\Big(\tfrac{\Delta C'}{k_C S_C}\Big)^2+\Big(\tfrac{\Delta H'}{k_H S_H}\Big)^2+R_T\,\tfrac{\Delta C'}{k_C S_C}\,\tfrac{\Delta H'}{k_H S_H}}$$
+<ul><li>\(\Delta L'\) is the lightness difference. \(\Delta C'\) is the chroma (colourfulness) difference, where chroma \(C=\sqrt{a^2+b^2}\). \(\Delta H'\) is the hue difference (angle around the a*b* plane).</li><li>\(S_L, S_C, S_H\) are weighting functions: a difference counts less where the eye is less sensitive (e.g. high chroma). \(k_L=k_C=k_H=1\) by default.</li><li>\(R_T\) is a rotation term that corrects the blue region. The a* axis is also slightly rescaled for near-neutral colours.</li></ul>
+<h3>ΔE "after gain"</h3>
+<p>A predicted colour that is uniformly 25% too dark is an exposure problem, not a skin-colour problem. (The albedo's absolute scale is unknown, just like a mesh's scale.) So the main number is ΔE after one least-squares brightness gain \(g\) applied to the prediction. A per-channel gain also removes a colour cast. This is the colour analogue of allowing scale in geometric alignment.</p>
+<h3>ITA (individual typology angle)</h3>
+<p>\(\text{ITA} = \arctan\!\big((L^*-50)/b^*\big)\cdot 180/\pi\). It places skin on a light → dark scale (>55° very light, 41–55 light, 28–41 intermediate, 10–28 tan, −30–10 brown, <−30 dark). Its error tells you whether the <b>skin-tone class</b> is right, which matters for fairness (TRUST's focus). It is computed after the same gain, since raw ITA mostly measures exposure.</p>
+<h3>Accuracy vs stability</h3>
+<p><b>Accuracy</b> = ΔE to the truth. <b>Stability</b> = ΔE of the same method, damaged vs its own clean result. A method that always outputs average skin is perfectly stable and inaccurate, so we need both. <b>Metric caveat:</b> mean ΔE does not see lost detail. The beauty filter scores as well as clean, so a detail measure (high-frequency energy, SSIM in UV) is needed too.</p>
+[[fig:study/s11_colour_deltaE|Concept with real CIEDE2000 values: the ΔE ladder on a skin tone, the Lab a*b* plane, ΔE2000 vs ΔE76 by direction, the gain trick, ITA classes, and our headline numbers.]]
+
+<!-- ============================================================ -->
+<h2 id="s18">18 · Appearance results and wrinkles</h2>
+<table><tr><th>Colour source (damaged photos, ΔE after gain)</th><th>ΔE</th></tr>
+<tr><td>Ours: pasted photo + noise gate + de-haze (+ albedo for hidden points)</td><td><b>7.93</b></td></tr>
+<tr><td>Pasted photo (through SMIRK)</td><td>8.93</td></tr><tr><td>TRUST albedo</td><td>9.05</td></tr><tr><td>DECA albedo</td><td>9.13</td></tr>
+<tr><td>Restorers first (GFPGAN, CodeFormer, Real-ESRGAN)</td><td>gain only 0.1–0.3 alone, and <i>worse</i> once the noise gate is in (7.9 → 8.4–8.6)</td></tr>
+<tr><td>Reference, clean photo: through SMIRK 7.4, on the true scan with the true camera 4.6</td><td>the gap = SMIRK's placement error</td></tr></table>
+<ul><li><b>Low light</b> is where photo-based colour breaks (moves ~25 ΔE, skin-tone class lost). The noise gate fixes most of it. <b>Haze</b> washes out chroma, and de-haze fixes it. <b>Hard shadow</b> is not fixed: the dark half stays dark, and TRUST is closer there.</li>
+<li>A more accurate (corrected) SMIRK mesh is only 0.04 mm closer and only 0.06 ΔE better, so colour error is dominated by placement and lighting, not by small shape changes.</li></ul>
+[[fig:study/app_08_01|344, smile, clean: input, real skin colour, photo pasted on the mesh (ΔE 7.7), ours (7.7), TRUST (7.8).]]
+[[fig:study/app_08_04|Sensor noise, level 3: pasted 12.7 → ours 7.6 (the noise gate at work).]]
+[[fig:study/app_08_03|Haze, level 3: pasted 14.3 → ours 11.0 (de-haze). TRUST 9.2.]]
+[[fig:study/app_08_05|Hard shadow, level 3: not fixed (17.8). TRUST 9.2 is better here.]]
+[[fig:study/app_08_06|Colour error per damage type: pasted photo vs ours vs TRUST.]]
+<h3>Wrinkles (Stage 3 preview)</h3>
+<p><b>Ground truth</b>: how far the real raw scan's skin sits above or below the smooth face surface (raw multi-view scan offset from the TU mesh), because the TU dpmap did not match the raw scans. <b>Score</b>: Pearson correlation \(r\) between predicted and real detail over the face (1 = same pattern, 0 = unrelated).</p>
+<ul><li><b>Positive control first</b>: the same person's scans in two expressions agree at r = 0.24, and different people at 0.03. So the measure can see person-specific skin.</li><li><b>DECA and EMOCA detail</b>: r ≈ 0 with the person's own scan, the same as with strangers. They draw plausible generic folds, not this person's wrinkles.</li><li>Caveat: SMIRK's face sits ~1 mm off the real one, which can blur a 2–3 mm match. Next test: place the predicted wrinkle maps on the true scan surface.</li></ul>
+[[fig:study/s12_wrinkle_correlation|Concept: what Pearson r = 0.9, 0.3 and 0 look like for wrinkle patterns.]]
+
+<!-- ============================================================ -->
+<h2 id="s19">19 · Glossary, numbers to remember, final self-test</h2>
+<table><tr><th>Term</th><th>One line</th></tr>
+<tr><td>Monocular parametric reconstruction</td><td>one photo → codes of a statistical face model → mesh</td></tr>
+<tr><td>3DMM / blendshape</td><td>mean + Σ coefficient × basis. A blendshape is one basis pattern of vertex offsets</td></tr>
+<tr><td>β, ψ, θ</td><td>FLAME shape (identity), expression, pose (joint rotations)</td></tr>
+<tr><td>LBS</td><td>vertices follow a weighted mix of joint transforms</td></tr>
+<tr><td>Topology / registration</td><td>connectivity; deforming a template to a scan so the vertices correspond</td></tr>
+<tr><td>UV / texture / albedo</td><td>2D unwrap coordinates; image in UV; light-free skin colour</td></tr>
+<tr><td>SH lighting</td><td>9 coefficients per channel (27) for smooth distant light</td></tr>
+<tr><td>Intrinsics / extrinsics</td><td>K (focal, principal point) / R, t (camera pose)</td></tr>
+<tr><td>Weak perspective</td><td>orthographic + one scale, no per-point depth divide</td></tr>
+<tr><td>Analysis-by-synthesis</td><td>learn by rendering your guess and comparing it with the photo</td></tr>
+<tr><td>Similarity transform, ICP</td><td>rotation + translation + scale; iterative closest-point alignment</td></tr>
+<tr><td>Damage-induced increase, drift</td><td>damaged − clean error (same photo and model); damaged mesh vs own clean mesh</td></tr>
+<tr><td>REALY regions</td><td>forehead, nose, mouth, cheeks (+ our eyes)</td></tr>
+<tr><td>CIELAB, ΔE2000, ITA</td><td>perceptual colour space; perceptual colour difference; skin-tone angle</td></tr>
+<tr><td>Displacement vs normal map</td><td>moves geometry vs only changes shading</td></tr></table>
+<h3>Numbers to remember</h3>
+<ul class="small">
+<li>TU: 26,317 vertices, 52,261 triangles, mm, 4K texture + 4K dpmap. FLAME: 5,023 vertices, 9,976 triangles. BFM (HRN): 35,709 vertices.</li>
+<li>FaceScape-C: 39 ids (32 train / 6 test / 1 excluded), 20 expressions, 3 views, 768² crops, 6.5–6.9 GB. Benchmark: 72 photos × 43 versions = 3,096 per model.</li>
+<li>Camera (344 front): f ≈ 4,919 px, distance ≈ 1.6 m. Rig: 57 cameras, kept 44/30/46.</li>
+<li>DECA codes 236 (100/50/6/3/50/27). SMIRK 361. HRN 257. MICA 300 shape from a 512-d ArcFace embedding.</li>
+<li>Clean mm: MICA 1.36 · HRN 1.37 · SMIRK 1.38 · DECA 1.79 · EMOCA 1.94. Increase: EMOCA +0.022 … SMIRK +0.096.</li>
+<li>Corrector: −70% of SMIRK's damage-induced error (+0.103 → +0.030). Clean unchanged.</li>
+<li>Colour (damaged): ours 7.93 · photo 8.93 · TRUST 9.05 · DECA 9.13. Wrinkles: own-scan control 0.24, DECA/EMOCA ≈ 0.</li></ul>
+<h3>Final self-test (say the answer out loud before opening)</h3>
+<details><summary>1. Walk a pixel back to 3D: why is a single image not enough, and what fixes it?</summary>Depth along the ray, scale and albedo vs light are ambiguous. A learned face prior (3DMM) restricts the answer to plausible faces, so the network only estimates a few hundred codes.</details>
+<details><summary>2. Write FLAME's equation and name each term.</summary>M = W(T̄ + B_S β + B_E ψ + B_P(θ), J(β), θ, 𝒲): template, identity, expression, pose correctives, joint regressor, LBS with weights.</details>
+<details><summary>3. How does DECA learn 3D without 3D labels?</summary>It renders its predicted mesh with predicted albedo, SH light and camera, and compares the render with the photo (photometric), landmarks, identity features, etc. The gradients train the encoder.</details>
+<details><summary>4. Why is MICA the most accurate but unable to show a smile?</summary>It is trained on metric 3D scans and predicts only identity shape from an ArcFace embedding that ignores expression. The output is always neutral.</details>
+<details><summary>5. Why do we allow scale in alignment?</summary>Weak-perspective models have no metric scale. Scale is not a shape error, so we forgive it, but nothing more (no non-rigid fitting).</details>
+<details><summary>6. Why does SMIRK degrade most under damage?</summary>It follows pixel evidence closely (precise when clean) and has small encoders trained on clean images. Damaged pixels push the codes away, and it also fails to find a face on 10% of images.</details>
+<details><summary>7. What exactly does the corrector learn, and what is its ceiling?</summary>A residual on 353 codes from codes + 6 quality measures, trained with a region-weighted mesh loss towards SMIRK's clean-photo codes. The ceiling is SMIRK-on-clean, not the true face.</details>
+<details><summary>8. What is ΔE 8 in words, and why "after gain"?</summary>A clearly different shade of skin. The gain removes a global exposure/scale difference, which is not a colour error.</details>
+<details><summary>9. Why did de-lighting make colour worse?</summary>The answer key (TU texture) contains studio shading. Removing shading moves the prediction away from it.</details>
+<details><summary>10. Displacement vs normal map for our scan-error metric?</summary>Displacement moves vertices and can change mm error. A normal map changes nothing geometric, so it has zero effect.</details>
+<details><summary>11. How does camera placement affect our numbers and real-world use?</summary>45° views hide part of the face, so the prior guesses it. FaceScape's 1.6 m telephoto is nearly orthographic, which suits weak-perspective models. Close selfies add perspective distortion that the shape codes absorb.</details>
+
+<p class="mut small">Built from: prepared_for_demo/presentation notebooks 00–04, appearance notebooks 06–09, src/facescape/score.py, Papers/notes. Concept figures: prepared_for_demo/builders/make_study_figures.py.</p>
+</main></body></html>

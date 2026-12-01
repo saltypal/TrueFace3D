@@ -1,9 +1,9 @@
-"""Generate prepared_for_demo/benchmark_results.ipynb: the Stage 1 geometry benchmark, explained on one photo then
+"""Generate prepared_for_demo/archive/notebooks/benchmark_results.ipynb: the Stage 1 geometry benchmark, explained on one photo then
 summarised over the whole test set.
 
-    .venv-linux/bin/python prepared_for_demo/make_benchmark_results.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_benchmark_results.py
     TRUEFACE3D_NO_BROWSER=1 .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace \
-        prepared_for_demo/benchmark_results.ipynb
+        prepared_for_demo/archive/notebooks/benchmark_results.ipynb
 
 Light to run: meshes come from the explorer cache (built on Kaggle, K18), numbers from the score files. Figures are
 saved inside the notebook; 3D views are interactive plotly figures inside the notebook (no server, no links to break).
@@ -14,7 +14,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -40,7 +40,7 @@ code corrector (DECA, SMIRK) and shows SMIRK with and without it on one person t
 `benchmark_region_results`. Explorer: http://localhost:8765/"""),
         code('''import sys, json
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parents[1]))
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 from IPython.display import display, Markdown
 from scipy.stats import wilcoxon
@@ -304,4 +304,4 @@ display(Markdown("**Explorer:** [http://localhost:8765/](http://localhost:8765/)
 
 
 if __name__ == "__main__":
-    print(save(HERE / "benchmark_results.ipynb", cells()))
+    print(save(HERE / "archive" / "notebooks" / "benchmark_results.ipynb", cells()))

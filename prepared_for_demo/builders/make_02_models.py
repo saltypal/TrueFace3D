@@ -1,7 +1,7 @@
-"""Generate one degradation notebook per model: prepared_for_demo/02_<model>_degradations.ipynb.
+"""Generate one degradation notebook per model: prepared_for_demo/archive/notebooks/02_<model>_degradations.ipynb.
 
-    .venv-linux/bin/python prepared_for_demo/make_02_models.py            # all models
-    .venv-linux/bin/python prepared_for_demo/make_02_models.py deca       # one
+    .venv-linux/bin/python prepared_for_demo/builders/make_02_models.py            # all models
+    .venv-linux/bin/python prepared_for_demo/builders/make_02_models.py deca       # one
 
 Same simple layout for every model, built around subject 344 (pink cap, publishable), then the numbers over all 6
 test people. Error maps come from the cache written by precompute_errors.py. Executed copies stay local.
@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -66,7 +66,7 @@ scored scan points, coloured by how far {name}'s surface is from it after alignm
 number above each map is the mean (the photo's scan error)."""),
         code(f'''import sys, json
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))
+sys.path.insert(0, str(Path.cwd().parents[1]))
 import numpy as np, pandas as pd, matplotlib.pyplot as plt
 import demo_tools as d
 from src.facescape import report
@@ -212,4 +212,4 @@ else:
 
 if __name__ == "__main__":
     for m in (sys.argv[1:] or ["vits", "deca", "emoca", "mica", "smirk", "hrn"]):
-        print(save(HERE / f"02_{m}_degradations.ipynb", cells(m)))
+        print(save(HERE / "archive" / "notebooks" / f"02_{m}_degradations.ipynb", cells(m)))

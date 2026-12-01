@@ -1,8 +1,8 @@
-"""Generate prepared_for_demo/05_scoring_explained.ipynb: how one photo's mesh is scored against the real scan.
+"""Generate prepared_for_demo/archive/notebooks/05_scoring_explained.ipynb: how one photo's mesh is scored against the real scan.
 
-    .venv-linux/bin/python prepared_for_demo/make_05_scoring.py
+    .venv-linux/bin/python prepared_for_demo/builders/make_05_scoring.py
     TRUEFACE3D_NO_BROWSER=1 .venv-linux/bin/jupyter nbconvert --to notebook --execute --inplace \
-        prepared_for_demo/05_scoring_explained.ipynb
+        prepared_for_demo/archive/notebooks/05_scoring_explained.ipynb
 
 Every step of src/facescape/score.py is redone in the open, with a plot, and the final number is checked against
 the benchmark's own scores.csv. Executed copies show subject 344 (publishable), so they stay local (git-ignored).
@@ -12,7 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parent.parent          # prepared_for_demo/
 sys.path.insert(0, str(HERE.parent))
 from src.kaggle.notebook_kit import code, md, save  # noqa: E402
 
@@ -43,7 +43,7 @@ Scale is allowed to change in steps 3 and 4 (a *similarity* transform). The mode
 of the head from a single photo, so we do not punish them for overall size; we measure **shape**."""),
         code('''import sys, time
 from pathlib import Path
-sys.path.insert(0, str(Path.cwd()))          # prepared_for_demo/
+sys.path.insert(0, str(Path.cwd().parents[1]))          # prepared_for_demo/
 import numpy as np, pandas as pd, matplotlib.pyplot as plt, trimesh
 import demo_tools as d
 from src.facescape import score as sc
@@ -254,4 +254,4 @@ plt.xticks(rotation=90, fontsize=7); plt.tight_layout(); plt.show()'''),
 
 
 if __name__ == "__main__":
-    print(save(HERE / "05_scoring_explained.ipynb", cells()))
+    print(save(HERE / "archive" / "notebooks" / "05_scoring_explained.ipynb", cells()))

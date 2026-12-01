@@ -89,8 +89,9 @@ def fit(views):
         for img_id, c, _ in photos(views):
             d = DATA / m / "fits/smirk" / c / img_id
             if d.exists():
+                res = json.loads((d / "baseline_result.json").read_text()) if (d / "baseline_result.json").exists() else {}
                 (d / "record.json").write_text(json.dumps({"model": "smirk", "image_id": img_id, "condition": c,
-                                                           "restorer": m}))
+                                                           "restorer": m, "fit_status": res.get("fit_status", "failed")}))
     for m in METHODS:
         ok = sum(json.loads((DATA / m / "fits/smirk" / c / i / "baseline_result.json").read_text()).get("fit_status") == "success"
                  for i, c, _ in photos(views) if (DATA / m / "fits/smirk" / c / i / "baseline_result.json").exists())

@@ -28,8 +28,8 @@ DATA = Path("/mnt/DataBunker/wild_photos")
 VIEW = HERE / "prepared_for_demo/viewer/cache/wild"
 PHOTOS = {"son": MAIN / "manual_tests/photos/SON.jpeg", "speed": MAIN / "manual_tests/photos/speed.jpeg",
           "vijay": MAIN / "manual_tests/photos/vijay.png", "raydon": MAIN / "manual_tests/photos/raydon.jpeg",
-          "churchst": MAIN / "manual_tests/photos/churchst.jpeg"}
-NAMES = {"son": "SON", "speed": "Speed", "vijay": "Vijay", "raydon": "Raydon", "churchst": "ChurchSt"}
+          "churchst": MAIN / "manual_tests/photos/churchst.jpeg", "satya": MAIN / "manual_tests/photos/Satya_High.jpeg"}
+NAMES = {"son": "SON", "speed": "Speed", "vijay": "Vijay", "raydon": "Raydon", "churchst": "ChurchSt", "satya": "Satya"}
 # SMIRK's five worst damage types on the benchmark (paired scan-error increase, mean over the 3 strengths)
 DAMAGES = ["R1", "C05", "C08", "R2", "C01"]
 CONDS = ["clean"] + [f"{p}_s{s}" for p in DAMAGES for s in (1, 2, 3)]

@@ -63,7 +63,7 @@ for m in ("gfpgan", "codeformer"):
         parts[k] = ok(pd.read_csv(DATA / k / "scores.csv"))
 L = pd.concat([t[["image_id", "condition", "mean_mm"]].assign(pipe=k) for k, t in parts.items()], ignore_index=True)
 L = L.drop_duplicates(["pipe", "image_id", "condition"])
-CLEAN = L[(L.pipe == "smirk") & (L.condition == "clean")].set_index("image_id").mean_mm     # SMIRK on the clean photo
+CLEAN = L[(L["pipe"] == "smirk") & (L.condition == "clean")].set_index("image_id").mean_mm     # SMIRK on the clean photo
 L["inc"] = L.mean_mm - L.image_id.map(CLEAN)          # extra scan error vs SMIRK on the clean photo
 L["profile"] = L.condition.str.split("_").str[0]
 print({PIPES[k]: len(v) for k, v in parts.items()}, "scored meshes;", len(IDS) * len(CONDS), "photos per pipeline")'''),
@@ -117,9 +117,9 @@ plt.tight_layout(); plt.show()'''),
 
         md("""## 4. Rescued photos: SMIRK found no face, the restored photo gave a mesh
 Is the rescued mesh any good? Its scan error vs SMIRK on the clean photo of the same face."""),
-        code('''have = set(zip(L[L.pipe == "smirk"].image_id, L[L.pipe == "smirk"].condition))
+        code('''have = set(zip(L[L["pipe"] == "smirk"].image_id, L[L["pipe"] == "smirk"].condition))
 for m in ("gfpgan", "codeformer"):
-    r = L[(L.pipe.isin([m, m + "_corr"])) & ~pd.Series(list(zip(L.image_id, L.condition))).isin(have).values & (L.condition != "clean")]
+    r = L[(L["pipe"].isin([m, m + "_corr"])) & ~pd.Series(list(zip(L.image_id, L.condition))).isin(have).values & (L.condition != "clean")]
     if not len(r):
         print(f"{PIPES[m]}: no rescued photos"); continue
     g = r.pivot_table(index=["image_id", "condition"], columns="pipe", values="inc")

@@ -113,7 +113,7 @@ Everything is measured against **real 3D scans** (FaceScape TU scans). The input
   - `python explorer_server.py --prebuild-small` builds photos, overlays and drift.
 
 ### Own photos tab (added 1 Dec)
-- **What it is:** SMIRK on the user's own photos (SON, Speed, Vijay, Raydon, ChurchSt; in `/mnt/DataBunker/TrueFace3D/manual_tests/photos`, git-ignored).
+- **What it is:** SMIRK on the user's own photos (SON, Speed, Vijay, Raydon, ChurchSt, Satya; in `/mnt/DataBunker/TrueFace3D/manual_tests/photos`, git-ignored).
 - **Pipeline:** `scripts/wild_photos.py prep|fit|correct`.
   - Crops each photo like the benchmark: face 480 px wide in a 768 px crop.
   - Applies SMIRK's 5 worst damage types (R1, C05, C08, R2, C01) at 3 strengths.
@@ -121,11 +121,35 @@ Everything is measured against **real 3D scans** (FaceScape TU scans). The input
 - **Where:** data in `/mnt/DataBunker/wild_photos`, viewer files in `viewer/cache/wild` (12 MB).
 - **Measure:** no scan exists for these photos, so the only measure is drift from SMIRK's mesh of the clean photo.
 - **Results:**
-  - SMIRK found no face on 20 of 75 damaged images (mostly strong low light and face restoration).
+  - SMIRK found no face on 23 of 90 damaged images (mostly strong low light and face restoration).
   - The **full** corrector made these faces worse: drift 1.12 → 1.57 mm, and it moved even the clean meshes by 0.39 mm. Its shape part pulls faces towards the 32 FaceScape training people (all from one population).
   - The code was checked: it reproduces the stored benchmark corrections exactly.
-  - Correcting **expression and jaw only**: drift 1.12 → 1.03 mm (−8%), better on 35 of 55 images, and better for 4 of 5 people (SON −15%, Speed −18%, ChurchSt −11%, Vijay −5%, Raydon +7%). This is what the tab shows.
+  - Correcting **expression and jaw only**: drift 1.21 → 1.09 mm (−10%), better on 48 of 67 images, and better for 5 of 6 people (Speed −18%, Satya −16%, SON −15%, ChurchSt −11%, Vijay −5%, Raydon +7%). This is what the tab shows.
   - Message: the corrector's identity (shape) part does not generalise beyond the FaceScape training people; it would need more diverse training faces.
+
+### Restore first? (`restore_first.ipynb`, added 1 Dec)
+- **Setup:** subject 344, 12 photos × (clean + SMIRK's 5 worst damage types × 3 strengths).
+  - Restorers: GFPGAN v1.4 and CodeFormer (w = 0.5), with the face found on the damaged photo; Real-ESRGAN left out (155 s per photo on CPU).
+  - Pipeline: restore → SMIRK → (corrector), scored against the scan.
+  - Code: `scripts/restore_first.py`; data in `/mnt/DataBunker/restore_first`.
+- **Faces found:** restorers rescue faces. SMIRK finds 135 of 180 damaged photos; after GFPGAN 167, after CodeFormer 168. C05 s2 low light: 0 → 12.
+- **Accuracy:** restorers make it worse. On the 134 damaged photos where every pipeline has a mesh, the extra scan error vs SMIRK on the clean photo is:
+
+  | Pipeline | Extra scan error |
+  |---|---|
+  | SMIRK | +0.194 mm |
+  | **SMIRK + corrector** | **+0.019 mm (90% removed)** |
+  | GFPGAN → SMIRK | +0.224 mm |
+  | GFPGAN → SMIRK → corrector | +0.187 mm |
+  | CodeFormer → SMIRK | +0.326 mm |
+  | CodeFormer → SMIRK → corrector | +0.274 mm |
+
+- **Clean control:** restoring an undamaged photo adds error (GFPGAN +0.06 mm, CodeFormer +0.16 mm). The restorers change the face, so SMIRK reconstructs a slightly different person.
+- **Rescued photos:** these get a mesh, but it's about 0.68 mm worse than clean SMIRK. The corrector brings that to about 0.40 mm.
+- **Message:**
+  - Don't restore before reconstructing; use the code corrector.
+  - Use a restorer only as a fallback when the face isn't found, then correct.
+  - This is consistent with L2R's claim (CVPR 2022) that 2D pre-processing is a poor route, now measured against real scans.
 
 ## 6. Where things are
 - Worktree: /mnt/DataBunker/TrueFace3D/.claude/worktrees/scoring-jobs-handoff-c37dab (branch claude/scoring-jobs-handoff-c37dab). Python: /mnt/DataBunker/TrueFace3D/.venv-linux/bin/python.

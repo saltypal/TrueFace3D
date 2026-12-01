@@ -60,7 +60,7 @@ plt.show()'''),
 Prediction*, CVPR 2020; extended in TPAMI 2023) was captured in a studio: each person sat inside a **dome of
 calibrated DSLR cameras** that all fired at once, and repeated **20 scripted expressions**. From the photos of
 one shot the authors built a high-quality 3D scan by multi-view stereo, then registered it to a common mesh
-layout (*TU model*: every scan has the same 26,317 vertices in the same order).
+layout (*TU* means *topologically uniform*: every scan has the same 26,317 vertices in the same order, so vertex *k* is the same point on every face).
 
 What the full release contains:
 
@@ -201,7 +201,7 @@ plt.suptitle("Benchmark photos of one person (the same grid exists for all 6 tes
 plt.tight_layout(); pt.save(fig, "p0_test_grid"); plt.show()'''),
         md("""## 4 · The ground truth: a real 3D scan in a fixed layout
 
-Every scan is a **TU mesh**: 26,317 vertices in millimetres, always in the same order, so vertex *k* is the same
+Every scan is a **TU mesh** (*topologically uniform*: one fixed mesh layout for every person): 26,317 vertices in millimetres, always in the same order, so vertex *k* is the same
 point of the face for every person. Its colour lives in a **UV texture map**: the mesh surface is unwrapped flat
 onto a square image, and each triangle knows which part of the image covers it. Only the **face region** (no ears,
 neck or back of the head) is scored."""),

@@ -2,8 +2,7 @@
 
 **Robust monocular 3D face reconstruction under degraded 2D images.**
 
-Satya Srinivas Paladugu, Roydon Vilber Rodrigues, Prithvi S and Suja P,
-Amrita School of Artificial Intelligence, Amrita Vishwa Vidyapeetham, Bengaluru.
+
 
 Methods that build a 3D face from one photograph are usually tested on clean images. TrueFace3D measures how much
 everyday image damage (low light, noise, blur, compression, messaging apps, restoration filters) hurts five recent
